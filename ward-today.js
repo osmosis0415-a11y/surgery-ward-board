@@ -1,5 +1,6 @@
 "use strict";
-const storageKey = "surgery-ward-board-v1";
+const demoMode = document.body.dataset.mode === "demo";
+const storageKey = demoMode ? "surgery-ward-demo-v1" : "surgery-ward-board-v1";
 const stages = {
   Investigation: ["To bill", "Billed", "Request written", "At ward", "Collected", "Reported", "Printed", "Filed"],
   Radiology: ["Requested", "Report available", "Film and report filed"],
@@ -36,6 +37,21 @@ function addDemoCases() {
       patient:demo.id, kind:demo.kind, detail:demo.detail, stage:demo.stage,
       owner:"", due:"", verified:false, updated:new Date().toISOString()
     });
+  }
+  if (demoMode) {
+    const examples = [
+      ["DEMO-001","Investigation","Second report printed and awaiting filing",6,"Demo PG"],
+      ["DEMO-002","Radiology","Collect the film and file the report",1,"Demo intern"],
+      ["DEMO-002","Specialty fitness","Medicine fitness reviewed and awaiting filing",1,"Demo PG"],
+      ["DEMO-002","PAE","Review the PAE sheet in the patient file",1,"Demo PG"],
+      ["DEMO-002","OT list","Draft next day's list for senior review",0,"Demo PG"],
+      ["DEMO-002","OT material","Collect the materials already ordered",1,"Demo intern"],
+      ["DEMO-003","Discharge summary","Draft ready for SR take-home prescription",1,"Demo PG"]
+    ];
+    for (const [patient,kind,detail,stage,owner] of examples) {
+      if (state.tasks.some(task => task.patient === patient && task.detail === detail)) continue;
+      state.tasks.push({patient,kind,detail,stage,owner,due:"",verified:false,updated:new Date().toISOString()});
+    }
   }
   state.demoPatientsAdded = true;
   localStorage.setItem(storageKey, JSON.stringify(state));
@@ -181,6 +197,19 @@ byId("task-patient").oninput = renderTasks;
 byId("search").oninput = render;
 byId("unchecked").onchange = render;
 byId("demo").onclick = () => { addDemoCases(); render(); };
+if (demoMode) {
+  byId("reset-demo").onclick = () => {
+    if (!confirm("Reset the fictional board to its starting state?")) return;
+    state.patients = [];
+    state.tasks = [];
+    addDemoCases();
+    byId("search").value = "";
+    byId("unchecked").checked = false;
+    byId("task-patient").value = "";
+    byId("filter").value = "pending";
+    render();
+  };
+}
 for (const filter of ["print", "file", "preparation", "dressing"]) {
   byId(filter).onclick = () => openQueue(filter);
 }
@@ -191,4 +220,4 @@ byId("today-unchecked").onclick = () => {
   byId("ward").scrollIntoView({block:"start"});
 };
 render();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=3").catch(console.warn);
+if (!demoMode && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=3").catch(console.warn);
