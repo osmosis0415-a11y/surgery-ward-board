@@ -242,6 +242,10 @@ textarea[name="treatment"],textarea[name="medicines"],
 .a4-sec{margin:.38rem 0}
 .a4-labs h3{font-size:.92rem;margin:.6rem 0 .25rem;border-bottom:1px solid #cbd5e1;padding-bottom:.15rem}
 .a4-panel h4{font-size:.82rem;margin:.4rem 0 .15rem;color:#334155}
+.a4-redflags{margin:.75rem 0;padding:.65rem .85rem;border:1.5px solid #b91c1c;border-radius:var(--radius-sm);background:#fef2f2;color:#7f1d1d}
+.a4-redflags h3{margin:0 0 .35rem;font-size:.88rem;color:#991b1b}
+.a4-redflags ul{margin:0;padding-left:1.2rem;font-size:12.5px}
+.a4-ack{margin:.65rem 0 0;font-size:11.5px;color:#334155;border-top:1px dashed #94a3b8;padding-top:.45rem}
 .a4-signoff{margin-top:.85rem;padding-top:.55rem;border-top:1.5px solid #0f172a}
 .disclaimer{font-size:.84rem;color:var(--muted);border-top:1px solid var(--border);padding-top:.75rem;margin-top:1.2rem}
 @media print{

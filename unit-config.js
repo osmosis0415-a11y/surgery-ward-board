@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const storageKey = "surgery-unit-v1";
-  const allowedFields = ["unit", "ward", "unitHead", "consultants", "emergency", "followUp", "specialty"];
+  const allowedFields = ["unit", "ward", "unitHead", "consultants", "regNo", "emergency", "followUp", "specialty"];
 
   function sanitizeUnit(raw) {
     const out = {};
