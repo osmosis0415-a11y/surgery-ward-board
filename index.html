@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#133444">
+<title>Surgery Ward Board</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./board.js"></script>
+<header><h1>Surgery Ward Board</h1><p>Personal board � saved in this browser</p></header>
+<main>
+<section>
+<h2>Ward list</h2>
+<form id="patients"><label>UHIDs <textarea name="ids" placeholder="One UHID per line" required></textarea></label><button>Add to ward</button></form>
+<p id="progress" role="status"></p>
+<div id="ward"></div>
+</section>
+<section>
+<h2>Add a task</h2>
+<form id="task">
+<label>Patient <select name="patient" required></select></label>
+<label>Task <select name="kind" required></select></label>
+<label>Detail <input name="detail" placeholder="Report, dressing or document"></label>
+<label>Assigned to <input name="owner" placeholder="Anyone on shift"></label>
+<label>Due <input name="due" type="datetime-local"></label>
+<button>Add task</button>
+</form>
+</section>
+<section><h2>Pending and completed tasks</h2>
+<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="all">All</option></select></label>
+<div id="items"></div>
+</section>
+</main>
+</html>
