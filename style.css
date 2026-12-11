@@ -1,0 +1,16 @@
+:root{font:16px system-ui;color:#193744;background:#edf3f5}
+*{box-sizing:border-box}
+body{margin:0}
+header{background:#133444;color:white;padding:1.25rem max(1rem,calc((100vw - 950px)/2))}
+h1,h2,p{margin:.2rem 0 .8rem}
+header p{margin:0;color:#c7dfe7}
+main{max-width:980px;margin:auto;padding:1rem}
+section{background:white;border:1px solid #d5e2e8;border-radius:.65rem;padding:1rem;margin-bottom:1rem}
+form,#ward article,#items article{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end}
+article{padding:.8rem 0;border-top:1px solid #d5e2e8}
+article strong{flex:1;min-width:10rem}
+label{display:grid;gap:.2rem}
+input,select,textarea,button{font:inherit;padding:.5rem;border:1px solid #8ba4ae;border-radius:.35rem;min-height:44px;max-width:100%}
+button{background:#075d55;color:#fff;cursor:pointer}
+button.secondary{background:white;color:#133444}
+button:disabled{opacity:.55;cursor:default}
