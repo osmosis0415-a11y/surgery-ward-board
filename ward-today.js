@@ -8,8 +8,27 @@ const make = (tag, value) => {
   if (value !== undefined) node.textContent = value;
   return node;
 };
-const day = () => new Date().toLocaleDateString("en-CA");
-const state = JSON.parse(localStorage.getItem(storageKey) || '{"patients":[],"tasks":[]}');
+const day = () => new Intl.DateTimeFormat("en-CA", {
+  timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit"
+}).format(new Date());
+function loadState() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storageKey) || '{"patients":[],"tasks":[]}');
+    return {
+      patients: Array.isArray(parsed?.patients) ? parsed.patients : [],
+      tasks: Array.isArray(parsed?.tasks) ? parsed.tasks : [],
+      demoPatientsAdded: Boolean(parsed?.demoPatientsAdded),
+      demoCleanupDone: Boolean(parsed?.demoCleanupDone)
+    };
+  } catch {
+    return {patients:[], tasks:[]};
+  }
+}
+const state = loadState();
+function persist() {
+  try { localStorage.setItem(storageKey, JSON.stringify(state)); return true; }
+  catch { return false; }
+}
 function addDemoCases() {
   const demoCases = [
     {id:"DEMO-001", kind:"Investigation", detail:"CBC report ready to print", stage:5},
@@ -44,7 +63,7 @@ function addDemoCases() {
     }
   }
   state.demoPatientsAdded = true;
-  localStorage.setItem(storageKey, JSON.stringify(state));
+  persist();
 }
 // The real board never gets the fictional DEMO cases. Remove any that older versions added.
 function removeDemoCases() {
@@ -64,10 +83,10 @@ if (demoMode) {
 } else if (!state.demoCleanupDone) {
   removeDemoCases();
   state.demoCleanupDone = true;
-  localStorage.setItem(storageKey, JSON.stringify(state));
+  persist();
 }
 function save() {
-  localStorage.setItem(storageKey, JSON.stringify(state));
+  if (!persist()) byId("progress").textContent = "Could not save changes in this browser.";
   render();
 }
 function button(parent, label, action, secondary = false) {
@@ -116,9 +135,13 @@ function startDischarge(patientId) {
   save();
   showDischarges();
 }
+function activePatientIds() {
+  return new Set(state.patients.filter(patient => patient.active).map(patient => patient.id));
+}
 function renderDischarges() {
   const flow = globalThis.DischargeFlow;
-  const list = flow.dischargesToday(state.tasks);
+  const activeIds = activePatientIds();
+  const list = flow.dischargesToday(state.tasks.filter(task => activeIds.has(task.patient) || task.stage === stages.Discharge.length - 1));
   const open = list.filter(entry => !entry.done);
   byId("discharges").textContent = "Discharges today (" + open.length + ")";
   const week = flow.weeklyMedian(state.tasks);
@@ -171,11 +194,13 @@ function render() {
   byId("progress").textContent = active.filter(p => p.checked === day()).length + " of " + active.length + " UHIDs checked today";
   const term = byId("search").value.trim().toUpperCase();
   const unchecked = byId("unchecked").checked;
+  const activeIds = new Set(active.map(p => p.id));
+  const activeTasks = state.tasks.filter(task => activeIds.has(task.patient));
   byId("today-unchecked").textContent = "Unchecked UHIDs (" + active.filter(p => p.checked !== day()).length + ")";
-  byId("preparation").textContent = "Pre-op pending (" + state.tasks.filter(queues.preparation).length + ")";
-  byId("dressing").textContent = "Dressings to verify (" + state.tasks.filter(queues.dressing).length + ")";
-  const ready = state.tasks.filter(t => t.kind === "Investigation" && t.stage === 5).length;
-  const unfiled = state.tasks.filter(t => t.kind === "Investigation" && t.stage === 6).length;
+  byId("preparation").textContent = "Pre-op pending (" + activeTasks.filter(queues.preparation).length + ")";
+  byId("dressing").textContent = "Dressings to verify (" + activeTasks.filter(queues.dressing).length + ")";
+  const ready = activeTasks.filter(t => t.kind === "Investigation" && t.stage === 5).length;
+  const unfiled = activeTasks.filter(t => t.kind === "Investigation" && t.stage === 6).length;
   byId("print").textContent = "Ready to print (" + ready + ")";
   byId("file").textContent = "Awaiting filing (" + unfiled + ")";
   byId("morning").textContent = ready + " ready to print (about " + ready * 4 + " min), " + unfiled + " awaiting filing";
@@ -219,8 +244,10 @@ function renderTasks() {
   const area = byId("items");
   area.replaceChildren();
   const uhid = byId("task-patient").value.trim().toUpperCase();
+  const activeIds = activePatientIds();
   const visible = state.tasks.filter(item => {
     if (!item.patient.includes(uhid)) return false;
+    if (filter !== "all" && !uhid && !activeIds.has(item.patient)) return false;
     if (filter === "all") return true;
     if (Object.hasOwn(queues, filter)) return queues[filter](item);
     if (filter === "print") return item.kind === "Investigation" && item.stage === 5;

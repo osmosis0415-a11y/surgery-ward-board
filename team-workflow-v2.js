@@ -41,7 +41,7 @@ function dailyKey() {
 function visibleTask(task, view, email) {
   const done = task.stage === stages[task.kind].length - 1;
   if (view === "all") return true;
-  if (view === "mine") return task.owner === email && !task.verified;
+  if (view === "mine") return task.owner === email && (task.kind === "Discharge" ? !done : !task.verified);
   if (view === "print") return task.kind === "Investigation" && task.stage === 5;
   if (view === "file") return task.kind === "Investigation" && task.stage === 6;
   if (view === "pre-op") return ["PAE", "Consent", "OT list", "OT material", "Radiology", "Specialty fitness"].includes(task.kind) && !done;
@@ -66,7 +66,8 @@ async function start() {
   let actor, role, stopMembership;
   let boardListeners = [];
   let patients = [], tasks = [], members = [];
-  const updates = () => ({updatedBy:actor.email, updatedAt:db.serverTimestamp()});
+  const actorEmail = () => (actor?.email || "").trim().toLowerCase();
+  const updates = () => ({updatedBy:actorEmail(), updatedAt:db.serverTimestamp()});
   async function changeTask(task, expected, changes) {
     const ref = record("tasks",task.id);
     const completed = await db.runTransaction(store, async txn => {
@@ -121,7 +122,7 @@ async function start() {
   });
   bind(byId("invite"), async fields => {
     const email = fields.email.trim().toLowerCase();
-    await db.setDoc(record("members",email),{role:fields.role,invitedBy:actor.email,invitedAt:db.serverTimestamp()});
+    await db.setDoc(record("members",email),{role:fields.role,invitedBy:actorEmail(),invitedAt:db.serverTimestamp()});
     byId("invite").reset();
     status("Account allowed. The team member can verify their email and sign in.");
   });
@@ -152,6 +153,10 @@ async function start() {
       const checked = patient.checkedDay === dailyKey();
       addButton(card, checked ? "Checked today" : "Mark checked", () =>
         db.updateDoc(record("patients",patient.id),{checkedDay:checked ? "" : dailyKey(),...updates()}));
+      addButton(card, "Archive patient", async () => {
+        if (!confirm("Remove " + patient.uhid + " from the active ward list? Their tasks stay available.")) return;
+        await db.updateDoc(record("patients",patient.id),{active:false,...updates()});
+      });
       list.append(card);
     }
   }
@@ -161,12 +166,15 @@ async function start() {
     list.replaceChildren();
     if (!actor) return;
     const query = byId("task-search").value.trim().toUpperCase();
+    const activeIds = new Set(patients.filter(p => p.active).map(p => p.uhid));
+    const inActiveScope = task => !patients.length || activeIds.has(task.patient);
+    const email = actorEmail();
     const labels = {print:"Ready to print",file:"Awaiting filing","pre-op":"Pre-op pending",verify:"Done, awaiting PG review",discharge:"Discharges in progress"};
     for (const [queue,label] of Object.entries(labels)) {
-      const count = tasks.filter(task => visibleTask(task,queue,actor.email)).length;
+      const count = tasks.filter(task => inActiveScope(task) && visibleTask(task,queue,email)).length;
       byId("queue-" + queue).textContent = label + " (" + count + ")" + (queue === "print" && count ? " - about " + count * 4 + " min" : "");
     }
-    const visible = tasks.filter(task => task.patient.includes(query) && visibleTask(task,view,actor.email));
+    const visible = tasks.filter(task => task.patient.includes(query) && (view === "all" || query || inActiveScope(task)) && visibleTask(task,view,email));
     visible.sort((a,b) => (a.due || "9999").localeCompare(b.due || "9999"));
     for (const task of visible) {
       const options = stages[task.kind];
@@ -201,7 +209,7 @@ async function start() {
       owner.value = task.owner;
       card.append(owner);
       addButton(card,"Assign / hand over",() => changeTask(task,{owner:task.owner},{owner:owner.value}));
-      if (!task.owner) addButton(card,"Pick up",() => changeTask(task,{owner:""},{owner:actor.email}));
+      if (!task.owner) addButton(card,"Pick up",() => changeTask(task,{owner:""},{owner:actorEmail()}));
       if (task.kind === "Discharge" && task.stageTimes) {
         const steps = Object.entries(task.stageTimes).sort((a,b) => a[0] - b[0])
           .map(([stage,at]) => options[stage] + " " + new Date(at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
@@ -221,7 +229,7 @@ async function start() {
     for (const member of members) {
       const row = elem("article");
       row.append(elem("strong",member.id + " - " + member.role));
-      if (role === "pg" && member.id !== actor.email) {
+      if (role === "pg" && member.id !== actorEmail()) {
         addButton(row,"Remove access",async () => {
           if (confirm("Remove ward access for " + member.id + "?")) await db.deleteDoc(record("members",member.id));
         });
@@ -260,7 +268,7 @@ async function start() {
         if (actor?.uid === user.uid && role) handler(snapshot.docs.map(x => ({...x.data(),id:x.id})));
       }, error));
     }
-    stopMembership = db.onSnapshot(record("members",user.email), snap => {
+    stopMembership = db.onSnapshot(record("members",(user.email || "").trim().toLowerCase()), snap => {
       if (actor?.uid !== user.uid) return;
       if (!snap.exists()) {
         clearBoard();
@@ -269,10 +277,11 @@ async function start() {
       role = snap.data().role;
       // Only a PG can invite members (firestore.rules enforces this too).
       byId("invite").hidden = role !== "pg";
+      if (role !== "pg") byId("invite").elements.role.value = "intern";
       if (boardListeners.length) { renderMembers(); renderTasks(); return; }
       byId("team").hidden = false;
       status("Connected to the Surgery team board.");
-      listen("patients", data => {patients = data; renderPatients();});
+      listen("patients", data => {patients = data; renderPatients(); renderTasks();});
       listen("tasks", data => {tasks = data; renderTasks();});
       listen("members", data => {members = data; renderMembers(); renderTasks();});
     }, error);

@@ -101,7 +101,8 @@ export function checkBeforePrinting(fields, series = []) {
       if (mentioned(range.words, narrative) || flagged.has(range.name)) continue;
       flagged.add(range.name);
       const direction = value < range.low ? "low" : "high";
-      warnings.push({kind:"lab", text:range.name + " " + String(raw).trim() + " on " + display(row.date) + " is " + direction +
+      const when = row.date ? " on " + display(row.date) : "";
+      warnings.push({kind:"lab", text:range.name + " " + String(raw).trim() + when + " is " + direction +
         " (usual " + range.low + "-" + range.high + ") and is not mentioned in the course or history."});
     }
   }
