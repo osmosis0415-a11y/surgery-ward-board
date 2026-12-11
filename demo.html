@@ -9,7 +9,19 @@
 <script defer src="./ward-today.js?v=demo"></script>
 <body data-mode="demo">
 <header><h1>Surgery Ward Board Demo</h1><p>Fictional cases only. Changes stay in this browser's separate demo board.</p><a href="./" style="color:white">Back to the personal board</a></header>
+<script defer src="./daily-orders.js"></script>
 <main>
+<section aria-labelledby="orders-heading">
+<h2 id="orders-heading">Daily order-sheet photos</h2>
+<form id="orders-form">
+<label>Order date <input id="orders-date" type="date" required></label>
+<label>Take a picture or select photos <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple required></label>
+<button>Save photos</button>
+</form>
+<p id="orders-status" role="status"></p>
+<p>Stored in this browser. Use fictional or de-identified sheets in the pilot.</p>
+<div id="orders-list"></div>
+</section>
 <section>
 <h2>Try a shift</h2>
 <ol>
