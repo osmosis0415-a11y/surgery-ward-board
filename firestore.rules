@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function userEmail() {
+      return request.auth.token.email;
+    }
+    function verifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+    function membership(ward) {
+      return /databases/$(database)/documents/wards/$(ward)/members/$(userEmail());
+    }
+    function member(ward) {
+      return verifiedUser() && exists(membership(ward));
+    }
+    function pg(ward) {
+      return member(ward) && get(membership(ward)).data.role == 'pg';
+    }
+    function trackedWrite() {
+      return request.resource.data.updatedBy == userEmail()
+        && request.resource.data.updatedAt == request.time;
+    }
+    function validPatient() {
+      return request.resource.data.keys().hasOnly(['uhid','active','checkedDay','updatedBy','updatedAt'])
+        && request.resource.data.uhid is string
+        && request.resource.data.uhid.matches('^[A-Z0-9-]{2,32}$')
+        && request.resource.data.active is bool
+        && request.resource.data.checkedDay is string
+        && request.resource.data.checkedDay.size() <= 12;
+    }
+    function validTask(ward) {
+      let task = request.resource.data;
+      let finalStages = {'Investigation':7,'PAE':2,'Consent':3,'Dressing':1,'OT list':4,'OT material':2,'Discharge summary':3};
+      return task.keys().hasOnly(['patient','kind','detail','owner','due','stage','verified','updatedBy','updatedAt'])
+        && task.patient is string && task.patient.matches('^[A-Z0-9-]{2,32}$')
+        && exists(/databases/$(database)/documents/wards/$(ward)/patients/$(task.patient))
+        && task.kind in ['Investigation','PAE','Consent','Dressing','OT list','OT material','Discharge summary']
+        && task.detail is string && task.detail.size() <= 500
+        && task.owner is string && task.owner.size() <= 120
+        && task.due is string && task.due.size() <= 30
+        && task.stage is int && task.stage >= 0 && task.stage <= finalStages[task.kind] && task.verified is bool
+        && (!task.verified || task.stage == finalStages[task.kind]);
+    }
+    match /wards/{ward} {
+      allow get: if member(ward);
+      match /members/{email} {
+        allow read: if member(ward);
+        allow create: if member(ward)
+          && email.matches('^[^/@ ]+@[^/@ ]+$')
+          && request.resource.data.keys().hasOnly(['role','invitedBy','invitedAt'])
+          && request.resource.data.invitedBy == userEmail()
+          && request.resource.data.invitedAt == request.time
+          && (request.resource.data.role == 'intern' || (pg(ward) && request.resource.data.role == 'pg'));
+        allow delete: if pg(ward) && email != userEmail();
+      }
+      match /patients/{uhid} {
+        allow read: if member(ward);
+        allow create, update: if member(ward) && trackedWrite() && validPatient()
+          && request.resource.data.uhid == uhid;
+      }
+      match /tasks/{taskId} {
+        allow read: if member(ward);
+        allow create: if member(ward) && trackedWrite() && validTask(ward)
+          && request.resource.data.stage == 0 && request.resource.data.verified == false;
+        allow update: if member(ward) && trackedWrite() && validTask(ward)
+          && request.resource.data.patient == resource.data.patient
+          && request.resource.data.kind == resource.data.kind
+          && (request.resource.data.verified == false || pg(ward)
+            || (resource.data.verified == true && request.resource.data.stage == resource.data.stage));
+      }
+    }
+  }
+}
