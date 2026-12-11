@@ -7,8 +7,9 @@
 <title>Surgery Discharge Summary</title>
 <link rel="stylesheet" href="./style.css">
 <script src="./theme.js"></script>
+<script src="./specialties.js"></script>
 <script src="./device-lock.js"></script>
-<script type="module" src="./surgery-summary.js?v=5"></script>
+<script type="module" src="./surgery-summary.js?v=6"></script>
 </head>
 <body>
 <header>
@@ -25,7 +26,12 @@
   <section style="padding:.8rem 1rem">
     <div class="summary-actions" style="justify-content:space-between;margin-bottom:.45rem">
       <strong style="font-size:1rem">Saved drafts on this device</strong>
-      <button type="button" class="secondary" id="new-prep" style="min-height:36px;padding:.3rem .7rem">New draft</button>
+      <div class="summary-actions">
+        <label style="display:inline-flex;align-items:center;gap:.4rem;font-size:.88rem">Specialty
+          <select id="summary-specialty" style="min-height:36px;padding:.25rem .5rem;font-size:.88rem"></select>
+        </label>
+        <button type="button" class="secondary" id="new-prep" style="min-height:36px;padding:.3rem .7rem">New draft</button>
+      </div>
     </div>
     <div id="prep-drafts" class="summary-actions" style="margin-bottom:.5rem"></div>
     <ul id="prep-status" class="note" style="display:flex;flex-wrap:wrap;gap:.35rem 1.2rem;margin:0;padding-left:1.1rem"></ul>
@@ -126,6 +132,7 @@
   <div class="summary-toolbar">
     <div id="print-fit" class="print-fit" role="status"></div>
     <div class="summary-actions">
+      <button type="button" class="secondary mobile-jump" id="jump-assistant">PDFs &amp; AI ▾</button>
       <button type="button" class="secondary" id="save-summary">Save draft</button>
       <button type="button" class="secondary" id="precheck">Check before printing</button>
       <button>Download Word draft</button>

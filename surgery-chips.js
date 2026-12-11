@@ -21,6 +21,15 @@ export const medOptions = {
   durations:["3 days","5 days","7 days","14 days","Cont."]
 };
 
+export function chipsForSpecialty(specialtyId) {
+  const reg = globalThis.WARD_SPECIALTIES;
+  const profile = reg ? reg.get(specialtyId) : null;
+  return {
+    courseChips: profile ? profile.courseChips : courseChips,
+    adviceChips: profile ? profile.adviceChips : adviceChips
+  };
+}
+
 export function formatMedLine({form = "", drug = "", route = "", frequency = "", duration = ""} = {}) {
   const cleanDrug = String(drug || "").trim();
   if (!cleanDrug) return "";

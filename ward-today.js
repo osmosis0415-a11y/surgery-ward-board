@@ -78,7 +78,33 @@ if (!state.demoCleanupDone) {
 }
 function save() {
   if (!persist()) byId("progress").textContent = "Could not save changes in this browser.";
-  render();
+  const specialtySelect = byId("specialty-select");
+if (specialtySelect && globalThis.WARD_SPECIALTIES) {
+  for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySelect.add(new Option(p.label, p.id));
+  specialtySelect.value = globalThis.WARD_SPECIALTIES.currentId();
+  specialtySelect.onchange = () => {
+    globalThis.WARD_SPECIALTIES.setCurrentId(specialtySelect.value);
+    render();
+    showToast("Specialty set to " + globalThis.WARD_SPECIALTIES.get(specialtySelect.value).label + ".");
+  };
+}
+const exportTatBtn = byId("export-tat-csv");
+if (exportTatBtn) {
+  exportTatBtn.onclick = () => {
+    const csv = globalThis.DischargeFlow.analyticsCsv(state.tasks, 30);
+    const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = make("a");
+    link.href = url;
+    link.download = "unit-discharge-tat-" + day() + ".csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast("De-identified 30-day TAT CSV exported.");
+  };
+}
+render();
 }
 function button(parent, label, action, secondary = false) {
   const btn = make("button", label);
@@ -196,17 +222,65 @@ function openQueue(filter) {
   byId("items").scrollIntoView({block:"start"});
 }
 
-const quickChips = [
-  ["CBC", "Investigation", "CBC"],
-  ["RFT / LFT", "Investigation", "RFT / LFT"],
-  ["Dressing", "Dressing", ""],
-  ["PAE", "PAE", ""],
-  ["Consent", "Consent", ""],
-  ["Radiology", "Radiology", ""],
-  ["Fitness", "Specialty fitness", ""],
-  ["OT list", "OT list", ""],
-  ["OT material", "OT material", ""]
-];
+const getQuickChips = () => (globalThis.WARD_SPECIALTIES
+  ? globalThis.WARD_SPECIALTIES.get(globalThis.WARD_SPECIALTIES.currentId()).quickChips
+  : [
+    ["CBC", "Investigation", "CBC"],
+    ["RFT / LFT", "Investigation", "RFT / LFT"],
+    ["Dressing", "Dressing", ""],
+    ["PAE", "PAE", ""],
+    ["Consent", "Consent", ""],
+    ["Radiology", "Radiology", ""],
+    ["Fitness", "Specialty fitness", ""],
+    ["OT list", "OT list", ""],
+    ["OT material", "OT material", ""]
+  ]);
+
+function renderAnalytics() {
+  const flow = globalThis.DischargeFlow;
+  const kpiBox = byId("tat-kpis");
+  const tableBox = byId("tat-breakdown");
+  if (!flow || !kpiBox || !tableBox) return;
+  const stats = flow.dischargeAnalytics(state.tasks, 7);
+  const card = (label, value, sub) => {
+    const el = make("div");
+    el.className = "kpi-card";
+    el.append(make("div", label), make("div", value), make("div", sub));
+    el.children[0].className = "kpi-label";
+    el.children[1].className = "kpi-value";
+    el.children[2].className = "note";
+    return el;
+  };
+  kpiBox.replaceChildren(
+    card("7-Day Median TAT", stats.medianTotal !== null ? flow.formatMinutes(stats.medianTotal) : "—", stats.count + " completed discharge(s)"),
+    card("Under 2 hr (NABH)", stats.under2hPct !== null ? stats.under2hPct + "%" : "—", stats.withinTarget + " of " + stats.count + " within 120 min"),
+    card("Top Bottleneck", stats.bottleneck ? flow.formatMinutes(stats.bottleneck.medianMinutes) : "—", stats.bottleneck ? stats.bottleneck.from + " → " + stats.bottleneck.to : "Complete discharges to measure")
+  );
+  tableBox.replaceChildren();
+  if (!stats.count) {
+    tableBox.append(make("p", "No completed discharges in the last 7 days yet. Use More -> Start discharge on a patient card and advance steps through Patient left / bed free."));
+    return;
+  }
+  const table = make("table");
+  table.className = "tat-table";
+  const thead = make("thead");
+  const hr = make("tr");
+  hr.append(make("th", "Stage transition"), make("th", "Samples"), make("th", "Median wait"));
+  thead.append(hr);
+  const tbody = make("tbody");
+  for (const t of stats.transitions) {
+    const tr = make("tr");
+    if (stats.bottleneck && stats.bottleneck.from === t.from && stats.bottleneck.to === t.to) tr.className = "tat-row-bottleneck";
+    tr.append(
+      make("td", t.from + " → " + t.to),
+      make("td", String(t.count)),
+      make("td", t.medianMinutes !== null ? flow.formatMinutes(t.medianMinutes) : "—")
+    );
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  tableBox.append(table);
+}
 
 function render() {
   const active = state.patients.filter(patient => patient.active);
@@ -256,7 +330,7 @@ function render() {
     tray.className = "chip-tray";
     tray.hidden = true;
     tray.append(make("span", "Quick-add task:"));
-    for (const [label, kind, detail] of quickChips) {
+    for (const [label, kind, detail] of getQuickChips()) {
       const chip = make("button", "+ " + label);
       chip.type = "button";
       chip.className = "chip-btn";
@@ -297,6 +371,7 @@ function render() {
   }
   renderDischarges();
   renderTasks();
+  renderAnalytics();
 }
 const complete = item => item.stage === stages[item.kind].length - 1;
 function update(item, fields) {
@@ -392,7 +467,33 @@ byId("today-unchecked").onclick = () => {
   showTab("ward");
   byId("unchecked").checked = true;
   byId("search").value = "";
-  render();
+  const specialtySelect = byId("specialty-select");
+if (specialtySelect && globalThis.WARD_SPECIALTIES) {
+  for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySelect.add(new Option(p.label, p.id));
+  specialtySelect.value = globalThis.WARD_SPECIALTIES.currentId();
+  specialtySelect.onchange = () => {
+    globalThis.WARD_SPECIALTIES.setCurrentId(specialtySelect.value);
+    render();
+    showToast("Specialty set to " + globalThis.WARD_SPECIALTIES.get(specialtySelect.value).label + ".");
+  };
+}
+const exportTatBtn = byId("export-tat-csv");
+if (exportTatBtn) {
+  exportTatBtn.onclick = () => {
+    const csv = globalThis.DischargeFlow.analyticsCsv(state.tasks, 30);
+    const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = make("a");
+    link.href = url;
+    link.download = "unit-discharge-tat-" + day() + ".csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast("De-identified 30-day TAT CSV exported.");
+  };
+}
+render();
   byId("ward").scrollIntoView({block:"start"});
 };
 const exportBtn = byId("export-board");
@@ -433,6 +534,32 @@ if (exportBtn && importInput) {
     } catch (err) {
       if (deviceStatus) deviceStatus.textContent = err?.message || "Could not restore that backup file.";
     }
+  };
+}
+const specialtySelect = byId("specialty-select");
+if (specialtySelect && globalThis.WARD_SPECIALTIES) {
+  for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySelect.add(new Option(p.label, p.id));
+  specialtySelect.value = globalThis.WARD_SPECIALTIES.currentId();
+  specialtySelect.onchange = () => {
+    globalThis.WARD_SPECIALTIES.setCurrentId(specialtySelect.value);
+    render();
+    showToast("Specialty set to " + globalThis.WARD_SPECIALTIES.get(specialtySelect.value).label + ".");
+  };
+}
+const exportTatBtn = byId("export-tat-csv");
+if (exportTatBtn) {
+  exportTatBtn.onclick = () => {
+    const csv = globalThis.DischargeFlow.analyticsCsv(state.tasks, 30);
+    const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = make("a");
+    link.href = url;
+    link.download = "unit-discharge-tat-" + day() + ".csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast("De-identified 30-day TAT CSV exported.");
   };
 }
 render();
