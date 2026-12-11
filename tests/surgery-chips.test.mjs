@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {courseChips, adviceChips, formatMedLine, appendLine} from "../surgery-chips.js";
+import "../stages.js";
+import "../specialties.js";
+import {courseChips, adviceChips, chipsForSpecialty, formatMedLine, appendLine} from "../surgery-chips.js";
 
 test("formatMedLine builds clean clinical medication lines without blank gaps", () => {
   assert.equal(
@@ -31,5 +33,19 @@ test("surgery quick-insert chips are non-empty and never embed patient identifie
     assert.ok(item.label.trim().length > 0);
     assert.ok(item.text.trim().length > 10);
     assert.doesNotMatch(item.text, /UHID|DEMO-/i);
+  }
+});
+test("multi-specialty registry covers Surgery, Medicine, OBG, and Orthopaedics with valid task kinds", () => {
+  const reg = globalThis.WARD_SPECIALTIES;
+  const list = reg.list();
+  assert.deepEqual(list.map(p => p.id), ["surgery", "medicine", "obg", "ortho"]);
+  for (const profile of list) {
+    assert.ok(profile.quickChips.length >= 6);
+    for (const [, kind] of profile.quickChips) {
+      assert.ok(Object.hasOwn(globalThis.WARD_STAGES, kind), "valid stage kind: " + kind);
+    }
+    const chips = chipsForSpecialty(profile.id);
+    assert.ok(chips.courseChips.length >= 3);
+    assert.ok(chips.adviceChips.length >= 3);
   }
 });

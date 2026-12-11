@@ -48,3 +48,30 @@ test("validateBoardBackup sanitises valid backups and rejects malformed files", 
   assert.equal(cleaned.tasks[0].verified, false);
   assert.deepEqual(cleaned.tasks[0].times, {"0":at(8), "5":at(10)});
 });
+test("dischargeAnalytics calculates NABH under-2h rate, stage medians, top bottleneck and de-identified CSV", () => {
+  const mk = (day, offsets) => {
+    const base = new Date(2026, 0, day, 9, 0).getTime();
+    const times = {};
+    offsets.forEach((mins, idx) => { times[idx] = new Date(base + mins * 60000).toISOString(); });
+    return {patient:"UHID-SECRET-" + day, kind:"Discharge", stage:5, times};
+  };
+  const tasks = [
+    mk(6, [0, 15, 35, 50, 95, 110]),   // total 110 min (<=120), bills step 45 min
+    mk(7, [0, 20, 40, 60, 140, 160]),  // total 160 min (>120), bills step 80 min
+    mk(8, [0, 10, 25, 40, 100, 115])   // total 115 min (<=120), bills step 60 min
+  ];
+  const now = new Date(2026, 0, 9, 12);
+  const stats = flow.dischargeAnalytics(tasks, 7, now);
+  assert.equal(stats.count, 3);
+  assert.equal(stats.medianTotal, 115);
+  assert.equal(stats.withinTarget, 2);
+  assert.equal(stats.under2hPct, 67);
+  assert.equal(stats.bottleneck.from, "Consultant signed (paper)");
+  assert.equal(stats.bottleneck.to, "Bills cleared");
+  assert.equal(stats.bottleneck.medianMinutes, 60);
+
+  const csv = flow.analyticsCsv(tasks, 30, now);
+  assert.match(csv, /^date_ist,total_minutes,under_120m/);
+  assert.doesNotMatch(csv, /UHID-SECRET/);
+  assert.equal(csv.trim().split("\n").length, 4);
+});

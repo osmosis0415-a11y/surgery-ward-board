@@ -4,7 +4,7 @@ import {readPdf} from "./lab-pdf.js?v=layout-fix";
 import {checkBeforePrinting, estimatePrintFit} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
-import {courseChips, adviceChips, medOptions, formatMedLine, appendLine} from "./surgery-chips.js";
+import {chipsForSpecialty, medOptions, formatMedLine, appendLine} from "./surgery-chips.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -139,6 +139,8 @@ function field(name,label,type) {
 function attachQuickChips(container, targetName, chips) {
   const target = container.querySelector('[name="' + targetName + '"]');
   if (!target) return;
+  const old = target.parentElement.querySelector(".quick-chips");
+  if (old) old.remove();
   const bar = document.createElement("div");
   bar.className = "quick-chips";
   bar.style.marginTop = ".35rem";
@@ -221,14 +223,42 @@ function setup() {
     target.append(panel);
     stepPanels[name] = panel;
   }
+  let clinicalCard, dischargeCard;
+  const currentSpecialty = () => globalThis.WARD_SPECIALTIES ? globalThis.WARD_SPECIALTIES.currentId() : "surgery";
+  const refreshSpecialtyChips = () => {
+    const active = chipsForSpecialty(currentSpecialty());
+    if (clinicalCard) attachQuickChips(clinicalCard, "course", active.courseChips);
+    if (dischargeCard) attachQuickChips(dischargeCard, "advice", active.adviceChips);
+  };
   for (const [step, title, fields] of sections) {
     const card = block(stepPanels[step], title, fields);
-    if (step === "clinical") attachQuickChips(card, "course", courseChips);
+    if (step === "clinical") clinicalCard = card;
     if (step === "discharge") {
+      dischargeCard = card;
       attachMedBuilder(card, "treatment", "Inpatient treatment");
       attachMedBuilder(card, "medicines", "Take-home medicine");
-      attachQuickChips(card, "advice", adviceChips);
     }
+  }
+  refreshSpecialtyChips();
+  const specialtySel = document.getElementById("summary-specialty");
+  if (specialtySel && globalThis.WARD_SPECIALTIES) {
+    for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySel.add(new Option(p.label, p.id));
+    specialtySel.value = currentSpecialty();
+    specialtySel.onchange = () => {
+      globalThis.WARD_SPECIALTIES.setCurrentId(specialtySel.value);
+      refreshSpecialtyChips();
+    };
+  }
+  const jumpBtn = document.getElementById("jump-assistant");
+  const sideDrawer = document.querySelector(".summary-side");
+  const mainPane = document.querySelector(".summary-main");
+  if (jumpBtn && sideDrawer && mainPane) {
+    let atAssistant = false;
+    jumpBtn.onclick = () => {
+      atAssistant = !atAssistant;
+      (atAssistant ? sideDrawer : mainPane).scrollIntoView({behavior:"smooth", block:"start"});
+      jumpBtn.textContent = atAssistant ? "Back to Form ▴" : "PDFs & AI ▾";
+    };
   }
   for (const [panel,columns] of Object.entries(panels)) {
     block(stepPanels.labs, panel + " (manual row)", columns.map((name,index)=>[panel+index,name,name==="Date" ? "date" : "text"]));

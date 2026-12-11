@@ -11,8 +11,9 @@
 <script src="./theme.js"></script>
 <script src="./device-lock.js"></script>
 <script defer src="./stages.js"></script>
+<script defer src="./specialties.js"></script>
 <script defer src="./discharge-flow.js"></script>
-<script defer src="./ward-today.js?v=5"></script>
+<script defer src="./ward-today.js?v=6"></script>
 <script defer src="./daily-orders.js?v=auto-date"></script>
 <header>
   <h1>Surgery Ward Board</h1>
@@ -29,6 +30,7 @@
     <button type="button" class="tab-btn" role="tab" data-tab="ward" aria-selected="false" id="tab-ward">Ward</button>
     <button type="button" class="tab-btn" role="tab" data-tab="tasks" aria-selected="false" id="tab-tasks">Tasks</button>
     <button type="button" class="tab-btn" role="tab" data-tab="photos" aria-selected="false">Order photos</button>
+    <button type="button" class="tab-btn" role="tab" data-tab="metrics" aria-selected="false">Unit TAT</button>
     <button type="button" class="tab-btn" role="tab" data-tab="device" aria-selected="false">Device &amp; PIN</button>
   </div>
 
@@ -119,9 +121,25 @@
     </section>
   </div>
 
+  <div class="tab-panel" data-panel="metrics" hidden>
+    <section aria-labelledby="tat-heading">
+      <div class="summary-actions" style="justify-content:space-between;margin-bottom:.4rem">
+        <h2 id="tat-heading" style="margin:0">Discharge TAT &amp; Bottleneck Analytics</h2>
+        <button type="button" class="secondary" id="export-tat-csv">Export 30-day TAT CSV</button>
+      </div>
+      <p class="note">De-identified operational metrics (zero patient identifiers) aligned with NABH discharge turnaround tracking (target ≤ 120 min from decision to bed free).</p>
+      <div id="tat-kpis" class="kpi-grid"></div>
+      <h3>Stage-by-stage median wait (last 7 days)</h3>
+      <div id="tat-breakdown"></div>
+    </section>
+  </div>
+
   <div class="tab-panel" data-panel="device" hidden>
     <section id="device-settings" aria-labelledby="device-heading">
-      <h2 id="device-heading">This device &amp; privacy</h2>
+      <h2 id="device-heading">Specialty, device &amp; privacy</h2>
+      <label style="max-width:320px;margin-bottom:.9rem">Unit specialty profile
+        <select id="specialty-select"></select>
+      </label>
       <p id="pin-state"></p>
       <form id="pin-form">
         <label>New 4-digit PIN <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>

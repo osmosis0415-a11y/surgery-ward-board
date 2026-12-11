@@ -98,5 +98,64 @@
     }
     return {patients:[...seen.values()], tasks};
   }
-  globalThis.DischargeFlow = {dischargesToday, weeklyMedian, median, formatMinutes, stampStage, validateBoardBackup, LONG_WAIT:120};
+  // NABH Discharge TAT stage-by-stage bottleneck breakdown (de-identified: zero patient IDs).
+  function dischargeAnalytics(tasks, daysWindow = 7, now = new Date()) {
+    const since = now.getTime() - daysWindow * 24 * 60 * 60 * 1000;
+    const steps = globalThis.WARD_STAGES.Discharge;
+    const completed = tasks
+      .filter(task => task.kind === "Discharge" && task.stage === lastStep())
+      .filter(task => decisionTime(task) && task.times[lastStep()])
+      .filter(task => new Date(task.times[lastStep()]).getTime() >= since);
+    const totals = [];
+    let withinTarget = 0;
+    const transitionBuckets = Array.from({length: steps.length - 1}, () => []);
+    for (const task of completed) {
+      const total = minutesBetween(decisionTime(task), task.times[lastStep()]);
+      if (total < 0) continue;
+      totals.push(total);
+      if (total <= 120) withinTarget++;
+      for (let i = 0; i < steps.length - 1; i++) {
+        const from = task.times[i];
+        const to = task.times[i + 1];
+        if (from && to) {
+          const diff = minutesBetween(from, to);
+          if (diff >= 0) transitionBuckets[i].push(diff);
+        }
+      }
+    }
+    const transitions = transitionBuckets.map((values, i) => ({
+      from: steps[i],
+      to: steps[i + 1],
+      count: values.length,
+      medianMinutes: median(values)
+    }));
+    const bottleneck = transitions
+      .filter(t => t.medianMinutes !== null)
+      .sort((a, b) => b.medianMinutes - a.medianMinutes)[0] || null;
+    const medianTotal = median(totals);
+    const under2hPct = totals.length ? Math.round((withinTarget / totals.length) * 100) : null;
+    return {count: totals.length, medianTotal, withinTarget, under2hPct, transitions, bottleneck};
+  }
+  function analyticsCsv(tasks, daysWindow = 30, now = new Date()) {
+    const since = now.getTime() - daysWindow * 24 * 60 * 60 * 1000;
+    const steps = globalThis.WARD_STAGES.Discharge;
+    const header = ["date_ist", "total_minutes", "under_120m", ...steps.slice(0, -1).map((s, i) => "step_" + i + "_to_" + (i + 1) + "_min")];
+    const rows = [header.join(",")];
+    const completed = tasks
+      .filter(task => task.kind === "Discharge" && task.stage === lastStep() && decisionTime(task) && task.times[lastStep()])
+      .filter(task => new Date(task.times[lastStep()]).getTime() >= since);
+    for (const task of completed) {
+      const total = minutesBetween(decisionTime(task), task.times[lastStep()]);
+      if (total < 0) continue;
+      const cols = [istDay(new Date(task.times[lastStep()])), total, total <= 120 ? "yes" : "no"];
+      for (let i = 0; i < steps.length - 1; i++) {
+        const from = task.times[i], to = task.times[i + 1];
+        const diff = from && to ? minutesBetween(from, to) : "";
+        cols.push(diff !== "" && diff >= 0 ? diff : "");
+      }
+      rows.push(cols.join(","));
+    }
+    return rows.join("\n") + "\n";
+  }
+  globalThis.DischargeFlow = {dischargesToday, weeklyMedian, median, formatMinutes, stampStage, validateBoardBackup, dischargeAnalytics, analyticsCsv, LONG_WAIT:120};
 })();
