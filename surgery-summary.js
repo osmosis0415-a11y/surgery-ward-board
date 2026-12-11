@@ -266,7 +266,7 @@ function setup() {
   }
   block(stepPanels.labs, "Additional investigations", [["otherLabs","Other verified results, with date and units","long"]]);
 
-  const stepTabs = [...document.querySelectorAll(".tab-btn[data-step]")];
+  const stepTabs = [...document.querySelectorAll("[data-step]")];
   const showStep = name => {
     for (const btn of stepTabs) btn.setAttribute("aria-selected", String(btn.dataset.step === name));
     for (const [key, panel] of Object.entries(stepPanels)) panel.hidden = key !== name;
@@ -357,13 +357,75 @@ function setup() {
     }
     if (!keys.length) savedDrafts.append(make("p","Saved drafts will appear here."));
     const fitBox = document.getElementById("print-fit");
+    const manual = manualRows(fields);
+    const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
     if (fitBox) {
-      const manual = manualRows(fields);
-      const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
       const fit = estimatePrintFit(fields, rows);
       fitBox.textContent = fit.message;
       fitBox.className = fit.overLimit ? "print-fit warn" : "print-fit";
+      const fillBar = document.getElementById("print-fit-fill");
+      if (fillBar) {
+        const pct = Math.max(8, Math.min(100, Math.round((fit.lines / 96) * 100)));
+        fillBar.style.width = pct + "%";
+        fillBar.className = fit.overLimit ? "print-fit-fill warn" : "print-fit-fill";
+      }
     }
+    const ctxName = document.getElementById("ctx-name");
+    if (ctxName) {
+      const ageSex = [fields.age, fields.sex].filter(Boolean).join("");
+      ctxName.textContent = (fields.name?.trim() || "New Patient Draft") + (ageSex ? " · " + ageSex : "");
+      const ctxIds = document.getElementById("ctx-ids");
+      if (ctxIds) {
+        const parts = [fields.uhid?.trim() && "UHID " + cleanId(fields.uhid), fields.ip?.trim() && "IP " + cleanId(fields.ip)].filter(Boolean);
+        ctxIds.textContent = parts.length ? parts.join(" · ") : "Enter UHID or IP to lock draft";
+      }
+      const ctxStay = document.getElementById("ctx-stay");
+      if (ctxStay) {
+        const dates = [fields.admit && "DOA " + wordDate(fields.admit), fields.discharge && "DOD " + wordDate(fields.discharge)].filter(Boolean).join(" → ");
+        const loc = [fields.unit?.trim(), fields.ward?.trim()].filter(Boolean).join(" · ");
+        ctxStay.textContent = [loc, dates].filter(Boolean).join(" | ") || "Unit & admission dates will appear here";
+      }
+      const saveBadge = document.getElementById("ctx-save-badge");
+      if (saveBadge) {
+        saveBadge.textContent = dirty ? "UNSAVED EDITS" : (openedKey ? "DRAFT SAVED" : "NEW DRAFT");
+        saveBadge.className = dirty ? "badge badge-warn" : (openedKey ? "badge badge-ok" : "badge badge-neutral");
+      }
+      const readyBadge = document.getElementById("ctx-ready-badge");
+      if (readyBadge) {
+        const warnings = checkBeforePrinting(fields, rows);
+        readyBadge.textContent = warnings.length ? warnings.length + " TO CHECK" : "0 WARNINGS · READY";
+        readyBadge.className = warnings.length ? "badge badge-warn" : "badge badge-ok";
+      }
+      const demoDone = ["name","uhid","ip","admit"].filter(n => String(fields[n] || "").trim()).length;
+      const setMeta = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setMeta("rail-meta-patient", demoDone === 4 ? "✓" : demoDone + "/4");
+      setMeta("rail-meta-clinical", (fields.diagnosis?.trim() && fields.course?.trim()) ? "✓" : (fields.diagnosis?.trim() || fields.course?.trim() ? "…" : "—"));
+      setMeta("rail-meta-labs", String(rows.length));
+      setMeta("rail-meta-discharge", (fields.medicines?.trim() && fields.advice?.trim()) ? "✓" : (fields.medicines?.trim() ? "Rx" : "—"));
+    }
+    const headerSub = document.getElementById("header-unit-sub");
+    if (headerSub && fields.unit?.trim()) {
+      headerSub.textContent = fields.unit.trim() + " · Offline PWA — verify every value before printing";
+    }
+  }
+  const railCopyUnit = document.getElementById("rail-copy-unit");
+  if (railCopyUnit && globalThis.UnitConfig) {
+    railCopyUnit.onclick = async () => {
+      const saved = globalThis.UnitConfig.loadUnit();
+      const fields = Object.fromEntries(new FormData(form));
+      const payload = Object.keys(saved).length ? saved : {
+        unit: fields.unit, ward: fields.ward, unitHead: fields.unitHead,
+        consultants: fields.consultants, followUp: fields.followUp, emergency: fields.emergency
+      };
+      const link = globalThis.UnitConfig.encodeUnitLink(payload, location.href.replace(/surgery-summary\.html.*$/, ""));
+      try {
+        await navigator.clipboard.writeText(link);
+        railCopyUnit.textContent = "Copied #unit= link ✓";
+        setTimeout(() => { railCopyUnit.textContent = "Copy #unit= setup link"; }, 2200);
+      } catch {
+        prompt("Copy and share this #unit= link in your WhatsApp group:", link);
+      }
+    };
   }
   let dirty = false;
   form.addEventListener("input", event => {

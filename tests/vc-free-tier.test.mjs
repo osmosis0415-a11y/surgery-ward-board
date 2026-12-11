@@ -56,3 +56,18 @@ test("ward-today.js registers specialty-select and unit-defaults-form exactly on
   assert.equal((src.match(/byId\("specialty-select"\)/g) || []).length, 1);
   assert.equal((src.match(/byId\("unit-defaults-form"\)/g) || []).length, 1);
 });
+
+test("Figma 3-pane clinical UI preserves all required IDs, print-fit bar, and Night Shift default", async () => {
+  const [summaryHtml, indexHtml, css, themeJs] = await Promise.all([
+    readFile(new URL("../surgery-summary.html", import.meta.url), "utf8"),
+    readFile(new URL("../index.html", import.meta.url), "utf8"),
+    readFile(new URL("../style.css", import.meta.url), "utf8"),
+    readFile(new URL("../theme.js", import.meta.url), "utf8")
+  ]);
+  for (const id of ["patient-ctx-card", "ctx-ready-badge", "rail-meta-patient", "print-fit-fill", "rail-copy-unit", "preview-summary", "local-voice-btn"]) {
+    assert.match(summaryHtml, new RegExp(`id="${id}"`), `Missing #${id} in surgery-summary.html`);
+  }
+  assert.match(indexHtml, /class="brand-mark"/);
+  assert.match(css, /grid-template-columns:252px minmax\(0,1fr\) 392px/);
+  assert.match(themeJs, /return "night";/);
+});

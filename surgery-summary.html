@@ -3,64 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#133444">
+<meta name="theme-color" content="#0f172a">
 <title>Surgery Discharge Summary</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="./style.css?v=8">
 <script src="./theme.js"></script>
 <script src="./specialties.js"></script>
 <script src="./unit-config.js"></script>
 <script src="./device-lock.js"></script>
-<script type="module" src="./surgery-summary.js?v=7"></script>
+<script type="module" src="./surgery-summary.js?v=8"></script>
 </head>
 <body>
 <header>
-  <h1>Surgery Discharge Summary</h1>
-  <p>Exact Surgery unit Word master — verify every value before printing</p>
-  <nav class="header-nav">
-    <a href="./">Ward board</a>
-    <a href="./team.html">Team board</a>
-    <a href="./discharge-practice.html">Practice cases</a>
-  </nav>
+  <div class="header-bar">
+    <div class="brand-group">
+      <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <rect width="28" height="28" rx="7" fill="#0D9488"/>
+        <path d="M14 7V21M7 14H21" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>Surgery Discharge Summary</h1>
+        <p id="header-unit-sub">Exact Surgery unit Word master — offline PWA, verify every value before printing</p>
+      </div>
+    </div>
+    <nav class="header-nav" aria-label="Primary navigation">
+      <a href="./">Ward board</a>
+      <a href="./team.html">Team board</a>
+      <a href="./discharge-practice.html">Practice cases</a>
+    </nav>
+  </div>
 </header>
 <main class="wide">
 <form id="summary" style="display:block">
-  <section style="padding:.8rem 1rem">
-    <div class="summary-actions" style="justify-content:space-between;margin-bottom:.45rem">
-      <strong style="font-size:1rem">Saved drafts on this device</strong>
-      <div class="summary-actions">
-        <label style="display:inline-flex;align-items:center;gap:.4rem;font-size:.88rem">Specialty
-          <select id="summary-specialty" style="min-height:36px;padding:.25rem .5rem;font-size:.88rem"></select>
-        </label>
-        <button type="button" class="secondary" id="new-prep" style="min-height:36px;padding:.3rem .7rem">New draft</button>
-      </div>
-    </div>
-    <div id="prep-drafts" class="summary-actions" style="margin-bottom:.5rem"></div>
-    <ul id="prep-status" class="note" style="display:flex;flex-wrap:wrap;gap:.35rem 1.2rem;margin:0;padding-left:1.1rem"></ul>
-  </section>
-
   <div class="summary-workspace">
+    <!-- LEFT RAIL: Patient Context, Desktop Section Navigator, Saved Drafts & Unit Share -->
+    <aside class="summary-rail" aria-label="Patient context and navigation">
+      <section class="patient-ctx-card" id="patient-ctx-card">
+        <p class="eyebrow">Active Draft</p>
+        <p class="patient-ctx-title" id="ctx-name">New Patient Draft</p>
+        <p class="patient-ctx-ids" id="ctx-ids">Enter UHID or IP to lock draft</p>
+        <p class="patient-ctx-meta" id="ctx-stay">Unit &amp; admission dates will appear here</p>
+        <div class="patient-ctx-badges">
+          <span class="badge badge-neutral" id="ctx-save-badge">UNSAVED</span>
+          <span class="badge badge-warn" id="ctx-ready-badge">CHECKING...</span>
+        </div>
+      </section>
+
+      <section class="rail-nav-card" aria-label="Summary sections">
+        <p class="eyebrow">Summary Sections</p>
+        <nav class="rail-nav" role="tablist" aria-label="Summary sections">
+          <button type="button" class="rail-nav-btn" role="tab" data-step="patient" aria-selected="true"><span>1 · Patient &amp; Unit</span><span class="rail-nav-meta" id="rail-meta-patient">0/4</span></button>
+          <button type="button" class="rail-nav-btn" role="tab" data-step="clinical" aria-selected="false"><span>2 · Diagnosis &amp; Course</span><span class="rail-nav-meta" id="rail-meta-clinical">—</span></button>
+          <button type="button" class="rail-nav-btn" role="tab" data-step="labs" aria-selected="false"><span>3 · Lab PDFs &amp; Manual</span><span class="rail-nav-meta" id="rail-meta-labs">0</span></button>
+          <button type="button" class="rail-nav-btn" role="tab" data-step="discharge" aria-selected="false"><span>4 · Meds &amp; Sign-off</span><span class="rail-nav-meta" id="rail-meta-discharge">—</span></button>
+        </nav>
+      </section>
+
+      <section class="rail-drafts-card">
+        <div class="summary-actions" style="justify-content:space-between;margin-bottom:.5rem">
+          <p class="eyebrow" style="margin:0">Saved Drafts</p>
+          <button type="button" class="ghost" id="new-prep" style="min-height:32px;padding:.2rem .6rem;font-size:.8rem">+ New</button>
+        </div>
+        <label style="margin-bottom:.55rem">Specialty profile
+          <select id="summary-specialty" style="min-height:36px;padding:.25rem .5rem;font-size:.84rem"></select>
+        </label>
+        <div id="prep-drafts" class="summary-actions" style="margin-bottom:.5rem"></div>
+        <ul id="prep-status" class="note" style="display:grid;gap:.2rem;margin:0;padding-left:1rem;font-size:.8rem"></ul>
+      </section>
+
+      <section class="rail-unit-card">
+        <p class="eyebrow">WhatsApp Unit Link</p>
+        <p class="note" style="margin:0 0 .55rem;font-size:.8rem">Share your unit's <code>#unit=</code> link so new PGs auto-fill unit, consultants &amp; OPD dates.</p>
+        <button type="button" class="ghost" id="rail-copy-unit" style="width:100%;min-height:36px;font-size:.82rem">Copy #unit= setup link</button>
+      </section>
+    </aside>
+
+    <!-- CENTER CANVAS: Structured Editor -->
     <div class="summary-main">
-      <div class="tab-bar" role="tablist" aria-label="Summary sections">
-        <button type="button" class="tab-btn" role="tab" data-step="patient" aria-selected="true">1. Patient &amp; Unit</button>
-        <button type="button" class="tab-btn" role="tab" data-step="clinical" aria-selected="false">2. Clinical &amp; Course</button>
-        <button type="button" class="tab-btn" role="tab" data-step="labs" aria-selected="false">3. Manual Labs</button>
-        <button type="button" class="tab-btn" role="tab" data-step="discharge" aria-selected="false">4. Meds &amp; Sign-off</button>
+      <div class="tab-bar mobile-step-tabs" role="tablist" aria-label="Summary steps">
+        <button type="button" class="tab-btn" role="tab" data-step="patient" aria-selected="true">1. Info</button>
+        <button type="button" class="tab-btn" role="tab" data-step="clinical" aria-selected="false">2. Course</button>
+        <button type="button" class="tab-btn" role="tab" data-step="labs" aria-selected="false">3. Labs</button>
+        <button type="button" class="tab-btn" role="tab" data-step="discharge" aria-selected="false">4. Meds &amp; Print</button>
       </div>
       <div id="summary-fields"></div>
     </div>
 
-    <aside class="summary-side" aria-label="Assistant tools">
+    <!-- RIGHT DRAWER: Lab PDFs, Free Local Voice Dictation & Optional AI -->
+    <aside class="summary-side" aria-label="Clinical reference and tools">
       <div class="tab-bar" role="tablist" aria-label="Assistant tools">
         <button type="button" class="tab-btn" role="tab" data-tool="pdfs" aria-selected="true">Lab PDFs</button>
+        <button type="button" class="tab-btn" role="tab" data-tool="writer" aria-selected="false">Free Voice</button>
         <button type="button" class="tab-btn" role="tab" data-tool="ai" aria-selected="false">AI Drafting</button>
-        <button type="button" class="tab-btn" role="tab" data-tool="writer" aria-selected="false">Notes Writer</button>
       </div>
 
       <section class="tab-panel" data-tool-panel="pdfs">
-        <h2>Lab report PDFs</h2>
+        <div class="summary-actions" style="justify-content:space-between;margin-bottom:.45rem">
+          <h2 style="margin:0">Lab PDFs (pdf.js)</h2>
+          <span class="badge badge-ok">ON-DEVICE</span>
+        </div>
         <div class="summary-actions" style="margin-bottom:.6rem">
-          <label class="file-drop" style="flex:1;min-width:200px">
-            <span>Select hospital lab PDFs</span>
+          <label class="file-drop" style="flex:1;min-width:190px">
+            <span>Drop or select lab PDFs</span>
             <span class="file-meta" id="pdf-file-meta">.pdf</span>
             <input id="lab-pdfs" type="file" accept="application/pdf,.pdf" multiple>
           </label>
@@ -74,6 +120,39 @@
         <div id="report-review"></div>
         <h3>Confirmed lab rows</h3>
         <div id="confirmed-labs"></div>
+      </section>
+
+      <section class="tab-panel voice-card" data-tool-panel="writer" hidden>
+        <div class="summary-actions" style="justify-content:space-between;margin-bottom:.4rem">
+          <h2 style="margin:0">Live Voice &amp; Local Parser</h2>
+          <span class="badge badge-ok">FREE · REAL-PATIENT SAFE</span>
+        </div>
+        <p class="note">On-device browser speech dictation + deterministic heading parser — zero cloud AI cost, zero hallucination.</p>
+        <div class="summary-actions" style="margin-bottom:.5rem">
+          <select id="local-voice-lang" aria-label="Dictation language" style="min-height:38px">
+            <option value="en-IN">English (India)</option>
+            <option value="hi-IN">Hindi (India)</option>
+            <option value="kn-IN">Kannada (India)</option>
+          </select>
+          <button type="button" id="local-voice-btn">Start live dictation</button>
+        </div>
+        <label style="margin-bottom:.5rem">Dictated or pasted notes (Diagnosis: / Course: / Advice:)
+          <textarea id="local-voice-notes" rows="4" placeholder="Diagnosis: Right inguinal hernia. Complaints: groin swelling 6 months. Course: Lichtenstein repair done, uneventful recovery. Advice: keep wound dry."></textarea>
+        </label>
+        <button id="parse-local-notes" type="button" class="secondary" style="margin-bottom:.85rem">Parse headings → Fill fields</button>
+        <details>
+          <summary><strong>Structured chart-notes builder</strong></summary>
+          <div class="fields" style="margin:.6rem 0">
+            <label>Admission history notes<textarea name="writerAdmission" placeholder="Duration, progression, relevant history"></textarea></label>
+            <label>Procedure performed<input name="writerProcedure" type="text"></label>
+            <label>Procedure date<input name="writerProcedureDate" type="date"></label>
+            <label>Key hospital events<textarea name="writerEvents" placeholder="Operation, recovery, treatment changes"></textarea></label>
+            <label>Confirmed advice (one per line)<textarea name="writerAdvice" placeholder="One instruction per line"></textarea></label>
+          </div>
+          <button id="write-summary" type="button">Write draft</button>
+        </details>
+        <p id="write-status" role="status" class="note"></p>
+        <div id="write-results"></div>
       </section>
 
       <section class="tab-panel" data-tool-panel="ai" id="ai-drafting" hidden>
@@ -110,51 +189,24 @@
         <button type="button" id="ai-read-photo">Read photo</button>
         <div id="ai-results" style="margin-top:.7rem"></div>
       </section>
-
-      <section class="tab-panel" data-tool-panel="writer" hidden>
-        <h2>Live Dictation &amp; Notes Writer (100% Free)</h2>
-        <p class="note">On-device browser speech dictation + deterministic local heading parser — ₹0 cost, zero cloud AI delay, safe for real-patient drafting.</p>
-        <div class="summary-actions" style="margin-bottom:.45rem">
-          <select id="local-voice-lang" aria-label="Dictation language" style="min-height:38px">
-            <option value="en-IN">English (India)</option>
-            <option value="hi-IN">Hindi (India)</option>
-            <option value="kn-IN">Kannada (India)</option>
-          </select>
-          <button type="button" id="local-voice-btn">Start live dictation (Free)</button>
-        </div>
-        <label style="margin-bottom:.45rem">Dictated or pasted notes (use headings like Diagnosis: / Course: / Advice:)
-          <textarea id="local-voice-notes" rows="4" placeholder="Diagnosis: Right inguinal hernia. Complaints: groin swelling 6 months. Course: Lichtenstein repair done, uneventful recovery. Advice: keep wound dry."></textarea>
-        </label>
-        <button id="parse-local-notes" type="button" class="secondary" style="margin-bottom:.85rem">Parse notes into sections</button>
-        <details>
-          <summary><strong>Structured chart-notes builder</strong></summary>
-          <div class="fields" style="margin:.6rem 0">
-            <label>Admission history notes<textarea name="writerAdmission" placeholder="Duration, progression, relevant history"></textarea></label>
-            <label>Procedure performed<input name="writerProcedure" type="text"></label>
-            <label>Procedure date<input name="writerProcedureDate" type="date"></label>
-            <label>Key hospital events<textarea name="writerEvents" placeholder="Operation, recovery, treatment changes"></textarea></label>
-            <label>Confirmed advice (one per line)<textarea name="writerAdvice" placeholder="One instruction per line"></textarea></label>
-          </div>
-          <button id="write-summary" type="button">Write draft</button>
-        </details>
-        <p id="write-status" role="status" class="note"></p>
-        <div id="write-results"></div>
-      </section>
     </aside>
   </div>
 
   <input type="hidden" name="aiDrafted">
 
   <div class="summary-toolbar">
-    <div id="print-fit" class="print-fit" role="status"></div>
+    <div class="print-fit-wrap">
+      <div class="print-fit-track" aria-hidden="true"><div id="print-fit-fill" class="print-fit-fill" style="width:12%"></div></div>
+      <div id="print-fit" class="print-fit" role="status"></div>
+    </div>
     <div class="summary-actions">
-      <button type="button" class="secondary mobile-jump" id="jump-assistant">PDFs &amp; AI ▾</button>
+      <button type="button" class="secondary mobile-jump" id="jump-assistant">PDFs &amp; Voice ▾</button>
       <button type="button" class="secondary" id="save-summary">Save draft</button>
       <button type="button" class="secondary" id="preview-summary">Preview A4 / PDF</button>
-      <button type="button" class="secondary" id="precheck">Check before printing</button>
-      <button>Download Word draft</button>
+      <button type="button" class="secondary" id="precheck">Pre-check</button>
+      <button>Export .docx</button>
     </div>
-    <p id="summary-status" role="status" style="margin:.35rem 0 0"></p>
+    <p id="summary-status" role="status" style="margin:.35rem 0 0;color:var(--header-sub);font-size:.86rem"></p>
   </div>
 </form>
 
