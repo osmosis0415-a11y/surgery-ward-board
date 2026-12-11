@@ -31,11 +31,11 @@ service cloud.firestore {
     }
     function validTask(ward) {
       let task = request.resource.data;
-      let finalStages = {'Investigation':7,'PAE':2,'Consent':3,'Dressing':1,'OT list':4,'OT material':2,'Discharge summary':3};
+      let finalStages = {'Investigation':7,'Radiology':2,'Specialty fitness':2,'PAE':2,'Consent':3,'Dressing':1,'OT list':4,'OT material':2,'Discharge summary':3};
       return task.keys().hasOnly(['patient','kind','detail','owner','due','stage','verified','updatedBy','updatedAt'])
         && task.patient is string && task.patient.matches('^[A-Z0-9-]{2,32}$')
         && exists(/databases/$(database)/documents/wards/$(ward)/patients/$(task.patient))
-        && task.kind in ['Investigation','PAE','Consent','Dressing','OT list','OT material','Discharge summary']
+        && task.kind in ['Investigation','Radiology','Specialty fitness','PAE','Consent','Dressing','OT list','OT material','Discharge summary']
         && task.detail is string && task.detail.size() <= 500
         && task.owner is string && task.owner.size() <= 120
         && task.due is string && task.due.size() <= 30
@@ -45,7 +45,8 @@ service cloud.firestore {
     match /wards/{ward} {
       allow get: if member(ward);
       match /members/{email} {
-        allow read: if member(ward);
+        allow get: if verifiedUser() && (email == userEmail() || member(ward));
+        allow list: if member(ward);
         allow create: if member(ward)
           && email.matches('^[^/@ ]+@[^/@ ]+$')
           && request.resource.data.keys().hasOnly(['role','invitedBy','invitedAt'])
@@ -66,8 +67,9 @@ service cloud.firestore {
         allow update: if member(ward) && trackedWrite() && validTask(ward)
           && request.resource.data.patient == resource.data.patient
           && request.resource.data.kind == resource.data.kind
-          && (request.resource.data.verified == false || pg(ward)
-            || (resource.data.verified == true && request.resource.data.stage == resource.data.stage));
+          && (pg(ward)
+            || request.resource.data.verified == resource.data.verified
+            || (request.resource.data.verified == false && request.resource.data.stage != resource.data.stage));
       }
     }
   }
