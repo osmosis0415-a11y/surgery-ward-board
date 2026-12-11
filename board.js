@@ -85,7 +85,7 @@ function render() {
   for (const patient of active) {
     const row = make("article");
     row.append(make("strong", patient.id));
-    button(row, patient.checked === day() ? "Checked today � undo" : "Mark checked", () => {
+    button(row, patient.checked === day() ? "Checked today - undo" : "Mark checked", () => {
       patient.checked = patient.checked === day() ? "" : day();
       save();
     });
@@ -114,8 +114,8 @@ function renderTasks() {
   for (const item of visible) {
     const row = make("article");
     const text = make("div");
-    text.append(make("strong", item.patient + " � " + item.kind),
-      make("p", [item.detail, item.owner || "Unassigned", item.due && ("Due " + item.due.replace("T", " "))].filter(Boolean).join(" � ")));
+    text.append(make("strong", item.patient + " - " + item.kind),
+      make("p", [item.detail, item.owner || "Unassigned", item.due && ("Due " + item.due.replace("T", " "))].filter(Boolean).join(" - ")));
     row.append(text);
     const select = make("select");
     select.setAttribute("aria-label", "Status for " + item.patient + " " + item.kind);
@@ -129,7 +129,7 @@ function renderTasks() {
         if (owner !== null) update(item,{owner:owner.trim()});
       }, true);
     } else if (stages[item.kind].at(-1) !== "Verified") {
-      button(row, item.verified ? "Verified � undo" : "Mark verified", () => update(item,{verified:!item.verified}), true);
+      button(row, item.verified ? "Verified - undo" : "Mark verified", () => update(item,{verified:!item.verified}), true);
     }
     area.append(row);
   }
