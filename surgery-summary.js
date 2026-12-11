@@ -351,4 +351,4 @@ function setup() {
     messages.textContent = "Word draft downloaded. Check both sides in Word Print Preview after review.";
   };
 }
-if (typeof document !== "undefined") setup();
+if (typeof document !== "undefined" && document.getElementById("summary")) setup();
