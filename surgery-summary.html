@@ -8,12 +8,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="./style.css?v=9">
+<link rel="stylesheet" href="./style.css?v=10">
 <script src="./theme.js"></script>
 <script src="./specialties.js"></script>
 <script src="./unit-config.js"></script>
 <script src="./device-lock.js"></script>
-<script type="module" src="./surgery-summary.js?v=10"></script>
+<script type="module" src="./surgery-summary.js?v=11"></script>
 </head>
 <body>
 <header>
@@ -243,6 +243,12 @@
     <div class="summary-actions preview-controls" style="justify-content:space-between;margin-bottom:.75rem">
       <h2 id="preview-title" style="margin:0">A4 Discharge Summary Preview</h2>
       <div class="summary-actions">
+        <select id="preview-mode" aria-label="Preview format" style="min-height:38px;font-size:.85rem">
+          <option value="doctor">Doctor Summary (A4)</option>
+          <option value="en">Patient Handout — English (1-0-1)</option>
+          <option value="kn">Patient Handout — ಕನ್ನಡ (1-0-1)</option>
+          <option value="hi">Patient Handout — हिन्दी (1-0-1)</option>
+        </select>
         <button type="button" id="print-preview-btn">Print / Save PDF</button>
         <button type="button" class="secondary" id="close-preview">Close</button>
       </div>

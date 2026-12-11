@@ -5,7 +5,8 @@ import "../stages.js";
 import "../specialties.js";
 import "../unit-config.js";
 import {parseStructuredNotes} from "../summary-writer.js";
-import {buildPreviewHtml} from "../print-preview.js";
+import {buildPreviewHtml, buildPatientHandoutHtml, parseMedSchedule} from "../print-preview.js";
+import {purgeExpiredDrafts} from "../surgery-summary.js";
 import {panels} from "../surgery-master.js";
 import {matchSlashMacros, nextPlaceholderRange, commonDrugs, medOptions} from "../surgery-chips.js";
 import {findAbnormalLabs, formatAbnormalLabSummary, checkBeforePrinting} from "../precheck.js";
@@ -164,4 +165,44 @@ test("lab-pdf parses all extended panels: COAG, SUGAR, INFLAM, THYROID, ABG, SER
   assert.ok(imagingMicroChips.length >= 6);
   const warnings = checkBeforePrinting({name:"A", uhid:"1", ip:"1", admit:"2026-12-08", discharge:"2026-12-12", diagnosis:"Pancreatitis", complaints:"Pain", treatment:"IVF", course:"Managed conservatively.", medicines:"Tab PCM", advice:"Rest", followUp:"OPD", condition:"Stable", signers:"Dr X"}, parsed.rows);
   assert.ok(warnings.some(w => w.kind === "lab" && /HBsAg/i.test(w.text)));
+});
+
+test("DPDP 7-day purge deletes stale drafts while preserving recent drafts", () => {
+  const now = Date.UTC(2026, 11, 12);
+  const store = new Map([
+    ["surgery-summary-patient-v2:UHID:OLD1", JSON.stringify({uhid:"OLD1", savedAt: now - 9 * 86400000})],
+    ["surgery-summary-patient-v2:UHID:NEW1", JSON.stringify({uhid:"NEW1", savedAt: now - 2 * 86400000})],
+    ["surgery-unit-v1", JSON.stringify({unit:"Surgery Unit 3"})]
+  ]);
+  const mockStorage = {
+    get length() { return store.size; },
+    key: i => [...store.keys()][i] ?? null,
+    getItem: k => store.get(k) ?? null,
+    removeItem: k => store.delete(k)
+  };
+  const removed = purgeExpiredDrafts(mockStorage, now, 7);
+  assert.equal(removed, 1);
+  assert.equal(store.has("surgery-summary-patient-v2:UHID:OLD1"), false);
+  assert.equal(store.has("surgery-summary-patient-v2:UHID:NEW1"), true);
+  assert.equal(store.has("surgery-unit-v1"), true);
+});
+
+test("NABH 1-0-1 patient handout renders English, Kannada, and Hindi schedules with NMC regNo and acknowledgement", () => {
+  const meds = parseMedSchedule("Tab Cefuroxime 500 mg PO BD x 5 days\nCap Pantoprazole 40 mg PO OD x 7 days\nTab Paracetamol 650 mg PO SOS");
+  assert.equal(meds.length, 3);
+  assert.deepEqual([meds[0].morning, meds[0].afternoon, meds[0].night], ["1", "0", "1"]);
+  assert.deepEqual([meds[1].morning, meds[1].afternoon, meds[1].night], ["1", "0", "0"]);
+  assert.equal(meds[2].morning, "SOS");
+
+  const sample = {name:"Ramesh K.", uhid:"DEMO-1", unit:"Surgery Unit 3", discharge:"2026-12-12", regNo:"KMC-98765", signers:"Dr. Rao", medicines:"Tab Cefuroxime 500 mg PO BD x 5 days", advice:"Keep wound dry", followUp:"OPD Mon", emergency:"080-2222"};
+  const doctorHtml = buildPreviewHtml(sample, [], allPanels);
+  assert.match(doctorHtml, /Reg No: KMC-98765/);
+  assert.match(doctorHtml, /Patient \/ Attendant Acknowledgement/);
+
+  const enHtml = buildPatientHandoutHtml(sample, "en");
+  const knHtml = buildPatientHandoutHtml(sample, "kn");
+  const hiHtml = buildPatientHandoutHtml(sample, "hi");
+  assert.match(enHtml, /PATIENT DISCHARGE CARE GUIDE/);
+  assert.match(knHtml, /ರೋಗಿಯ ಡಿಸ್ಚಾರ್ಜ್ ಆರೈಕೆ ಮಾರ್ಗದರ್ಶಿ/);
+  assert.match(hiHtml, /रोगी डिस्चार्ज देखभाल मार्गदर्शिका/);
 });

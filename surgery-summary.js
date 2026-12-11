@@ -6,7 +6,7 @@ import {checkBeforePrinting, estimatePrintFit, findAbnormalLabs, formatAbnormalL
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
 import {chipsForSpecialty, medOptions, commonDrugs, matchSlashMacros, nextPlaceholderRange, formatMedLine, appendLine} from "./surgery-chips.js";
-import {buildPreviewHtml} from "./print-preview.js";
+import {buildPreviewHtml, buildPatientHandoutHtml} from "./print-preview.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -66,7 +66,11 @@ export function adjustMaster(master, values) {
   return content;
 }
 export function fillMaster(values, series = []) {
-  const master = adjustMaster(masterParts["word/document.xml"], values);
+  const merged = {...values};
+  if (String(merged.regNo || "").trim() && !String(merged.signers || "").includes(String(merged.regNo).trim())) {
+    merged.signers = [String(merged.signers || "").trim(), "Reg No: " + String(merged.regNo).trim()].filter(Boolean).join(" | ");
+  }
+  const master = adjustMaster(masterParts["word/document.xml"], merged);
   let content = master.replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, row => {
     const panel = row.match(/\{\{(CBC|RFT|LFT)0\}\}/)?.[1];
     if (!panel) return row;
@@ -85,10 +89,25 @@ export function fillMaster(values, series = []) {
     const extra = replaceFields('<w:p><w:r><w:t xml:space="preserve">Other investigations: {{otherLabsCombined}}</w:t></w:r></w:p>', {otherLabsCombined: extraText});
     content = content.slice(0,end) + extra + content.slice(end);
   }
-  return zip({...masterParts,"word/document.xml":replaceFields(content,values)});
+  return zip({...masterParts,"word/document.xml":replaceFields(content,merged)});
 }
 const draftPrefix = "surgery-summary-patient-v2:";
 const legacyDraftKey = "surgery-summary-draft-v1";
+export function purgeExpiredDrafts(storage, nowMs = Date.now(), maxAgeDays = 7) {
+  if (!storage) return 0;
+  const maxAgeMs = maxAgeDays * 86400000;
+  const expired = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (!k || !k.startsWith(draftPrefix)) continue;
+    try {
+      const parsed = JSON.parse(storage.getItem(k) || "{}");
+      if (parsed.savedAt && nowMs - Number(parsed.savedAt) > maxAgeMs) expired.push(k);
+    } catch {}
+  }
+  for (const k of expired) storage.removeItem(k);
+  return expired.length;
+}
 const cleanId = value => String(value || "").trim().toUpperCase().replace(/\s+/g,"");
 const cleanIp = value => cleanId(value).replace(/^(?:IP)+(?=\d)/,"");
 function istDay() {
@@ -128,7 +147,7 @@ const sections = [
   ["patient", "Patient details", [["name","Patient name"],["uhid","UHID"],["ip","IP number"],["ward","Ward"],["age","Age"],["sex","Sex"],["unit","Surgery unit"],["admit","Admission date","date"],["discharge","Discharge date","date"]]],
   ["patient", "Unit & consultants", [["unitHead","Unit head"],["consultants","Admitting consultants"],["oncologist","Admitting radiation oncologist, if applicable"]]],
   ["clinical", "Clinical history & course", [["diagnosis","Diagnosis"],["complaints","Presenting complaints","long"],["history","History of presenting illness","long"],["past","Past history","long"],["personal","Personal history"],["family","Family history"],["exam","Examination","long"],["course","Course in hospital","long"]]],
-  ["discharge", "Treatment, take-home meds & sign-off", [["treatment","Treatment received during admission","long"],["medicines","Take-home medicines confirmed by SR","long"],["advice","Discharge advice","long"],["followUp","Review / follow-up"],["condition","Condition at discharge"],["signers","Consultant names"],["roles","Consultant roles"],["oncologySignoff","Radiation oncology sign-off, if applicable"],["explained","Summary explained by"],["issued","Summary issued to"],["emergency","Emergency contact"]]]
+  ["discharge", "Treatment, take-home meds & sign-off", [["treatment","Treatment received during admission","long"],["medicines","Take-home medicines confirmed by SR","long"],["advice","Discharge advice","long"],["followUp","Review / follow-up"],["condition","Condition at discharge"],["signers","Consultant names"],["roles","Consultant roles"],["regNo","Doctor NMC / State Reg No."],["oncologySignoff","Radiation oncology sign-off, if applicable"],["explained","Summary explained by"],["issued","Summary issued to"],["emergency","Emergency contact"]]]
 ];
 function field(name,label,type) {
   const holder = document.createElement("label");
@@ -362,6 +381,10 @@ function setup() {
   const form = document.getElementById("summary");
   const target = document.getElementById("summary-fields");
   const messages = document.getElementById("summary-status");
+  const purgedCount = purgeExpiredDrafts(localStorage);
+  if (purgedCount && messages) {
+    messages.textContent = purgedCount + " saved draft(s) older than 7 days were auto-cleared for patient privacy (DPDP storage limit).";
+  }
   const stepPanels = {};
   for (const name of ["patient","clinical","labs","discharge"]) {
     const panel = document.createElement("div");
@@ -788,7 +811,7 @@ function setup() {
         messages.textContent = "The identifier changed. Restore the original identifier or start a new preparation draft.";
         return;
       }
-      localStorage.setItem(draftPrefix + draftKey,JSON.stringify({...fields,labSeries:series}));
+      localStorage.setItem(draftPrefix + draftKey,JSON.stringify({...fields,labSeries:series,savedAt:Date.now()}));
       openedKey = draftKey;
       if (series.length) {
         importedIds = {
@@ -883,13 +906,22 @@ function setup() {
     if (previewSheet && !previewSheet.hidden) previewSheet.hidden = true;
   });
   const previewBtn = document.getElementById("preview-summary");
+  const previewMode = document.getElementById("preview-mode");
+  const renderPreviewContent = () => {
+    const data = Object.fromEntries(new FormData(form));
+    const manual = manualRows(data);
+    const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
+    const body = document.getElementById("preview-body");
+    if (!body) return;
+    const mode = previewMode ? previewMode.value : "doctor";
+    body.innerHTML = mode === "doctor"
+      ? buildPreviewHtml(data, rows, allPanels)
+      : buildPatientHandoutHtml(data, mode);
+  };
+  if (previewMode) previewMode.onchange = renderPreviewContent;
   if (previewBtn && previewSheet) {
     previewBtn.onclick = () => {
-      const data = Object.fromEntries(new FormData(form));
-      const manual = manualRows(data);
-      const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
-      const body = document.getElementById("preview-body");
-      if (body) body.innerHTML = buildPreviewHtml(data, rows, allPanels);
+      renderPreviewContent();
       previewSheet.hidden = false;
       closePreview?.focus();
     };
