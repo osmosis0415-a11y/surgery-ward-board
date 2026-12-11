@@ -1,6 +1,8 @@
 // Zero-server A4 Hospital Discharge Summary Print Preview.
 // Safe HTML escaping; matches the Surgery unit Word master layout and chronological lab sorting.
 
+import {panelLabels} from "./investigations.js";
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -35,7 +37,7 @@ export function buildPreviewHtml(data = {}, series = [], panels = {}) {
       const cells = [dateCell, ...cols.slice(1).map((_, i) => group.values?.[i + 1] || "")];
       return "<tr>" + cells.map(c => "<td>" + escapeHtml(c) + "</td>").join("") + "</tr>";
     }).join("");
-    return '<div class="a4-panel"><h4>' + escapeHtml(panel) + '</h4><table class="a4-table"><thead><tr>' +
+    return '<div class="a4-panel"><h4>' + escapeHtml(panelLabels[panel] || panel) + '</h4><table class="a4-table"><thead><tr>' +
       head + "</tr></thead><tbody>" + body + "</tbody></table></div>";
   };
 
@@ -44,7 +46,7 @@ export function buildPreviewHtml(data = {}, series = [], panels = {}) {
       ? '<div class="a4-sec"><strong>' + escapeHtml(label) + ":</strong> <span>" + fmtBlock(value) + "</span></div>"
       : "";
 
-  const labTables = ["CBC", "RFT", "LFT"].map(renderPanelTable).filter(Boolean).join("");
+  const labTables = Object.keys(panels).map(renderPanelTable).filter(Boolean).join("");
   const oncologist = String(data.oncologist || "").trim()
     ? section("Admitting Radiation Oncologist", data.oncologist) : "";
   const oncologySignoff = String(data.oncologySignoff || "").trim()

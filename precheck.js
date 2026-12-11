@@ -1,5 +1,5 @@
-// "Check before printing" for the discharge summary.
-// Warnings only: it never fills in or changes a value.
+// "Check before printing" and abnormal lab detector across all 12 hospital investigation panels.
+// Warnings only: it never fills in or changes a value automatically.
 
 export const mandatoryFields = [
   ["name","Patient name"],["uhid","UHID"],["ip","IP number"],["admit","Admission date"],["discharge","Discharge date"],
@@ -8,8 +8,7 @@ export const mandatoryFields = [
   ["followUp","Review / follow-up"],["condition","Condition at discharge"],["signers","Consultant names"]
 ];
 
-// Adult reference ranges in the units the lab PDFs use. WBC and platelets in thousands/cu.mm.
-// Words that count as "mentioned in the course" for each test.
+// Adult reference ranges across all 12 panels. WBC and platelets in thousands/cu.mm.
 const ranges = {
   CBC: {
     1:{name:"WBC",low:4,high:11,scale:1000,words:["wbc","tlc","leucocyt","leukocyt","leucopen","leukopen","infection","sepsis"]},
@@ -31,6 +30,62 @@ const ranges = {
     8:{name:"ALT",low:0,high:41,words:["alt","sgpt","transaminase","liver enzyme","deranged lft","hepatitis"]},
     9:{name:"ALP",low:40,high:130,words:["alp","alkaline phosphatase","cholestat","obstruct"]},
     10:{name:"GGT",low:0,high:60,words:["ggt","cholestat","obstruct"]}
+  },
+  COAG: {
+    1:{name:"PT",low:10,high:14.5,words:["pt","prothrombin","coagul","warfarin","acitrom","ffp","vit k","vitamin k"]},
+    2:{name:"INR",low:0.8,high:1.25,words:["inr","coagul","warfarin","acitrom","ffp","vit k","vitamin k","anticoagul"]},
+    3:{name:"aPTT",low:24,high:38,words:["aptt","ptt","heparin","coagul"]},
+    4:{name:"D-Dimer",low:0,high:0.5,words:["d-dimer","d dimer","dvt","embol","thromb"]}
+  },
+  SUGAR: {
+    1:{name:"RBS",low:70,high:160,words:["rbs","sugar","glucose","hyperglyc","hypoglyc","diabet","insulin","dm"]},
+    2:{name:"FBS",low:70,high:105,words:["fbs","fasting","sugar","glucose","diabet","dm"]},
+    3:{name:"PPBS",low:70,high:145,words:["ppbs","sugar","glucose","diabet","dm"]},
+    4:{name:"HbA1c",low:4,high:6.4,words:["hba1c","glycated","diabet","dm","glycaemic","glycemic"]}
+  },
+  ELECTROLYTES: {
+    1:{name:"Chloride",low:98,high:107,words:["chloride","cl-","acidosis","alkalosis","electrolyte"]},
+    2:{name:"Calcium",low:8.5,high:10.5,words:["calcium","hypocalc","hypercalc","electrolyte"]},
+    3:{name:"Ionized Ca",low:1.12,high:1.32,words:["calcium","ionized","ionised","hypocalc"]},
+    4:{name:"Magnesium",low:1.7,high:2.4,words:["magnesium","mg","hypomag","electrolyte"]},
+    5:{name:"Phosphorus",low:2.5,high:4.5,words:["phosphorus","phosphate","electrolyte"]},
+    6:{name:"Uric Acid",low:2.5,high:7.2,words:["uric acid","gout","hyperuric"]}
+  },
+  INFLAM: {
+    1:{name:"Amylase",low:25,high:115,words:["amylase","pancreatit"]},
+    2:{name:"Lipase",low:10,high:70,words:["lipase","pancreatit"]},
+    3:{name:"CRP",low:0,high:6,words:["crp","c-reactive","inflammat","infection","sepsis"]},
+    4:{name:"ESR",low:0,high:20,words:["esr","inflammat","infection"]},
+    5:{name:"Procalcitonin",low:0,high:0.5,words:["procalcitonin","pct","sepsis","infection","antibiotic"]},
+    6:{name:"Lactate",low:0.5,high:2.2,words:["lactate","lactic","sepsis","shock","ischemi","ischaemi"]},
+    7:{name:"Troponin I",low:0,high:0.04,words:["troponin","trop","mi","cardiac","acs","infarct"]},
+    8:{name:"LDH",low:120,high:250,words:["ldh","haemoly","hemoly","malignan"]}
+  },
+  THYROID: {
+    1:{name:"TSH",low:0.4,high:4.5,words:["tsh","thyroid","hypothyroid","hyperthyroid","thyroxine","eltroxin"]}
+  },
+  LIPID: {
+    1:{name:"Total Cholesterol",low:0,high:200,words:["cholesterol","dyslipid","statin","atorvastatin"]},
+    2:{name:"Triglycerides",low:0,high:150,words:["triglyceride","dyslipid","pancreatit","statin"]},
+    4:{name:"LDL",low:0,high:130,words:["ldl","dyslipid","statin","atorvastatin"]}
+  },
+  ABG: {
+    1:{name:"pH",low:7.35,high:7.45,words:["ph","acidosis","alkalosis","abg"]},
+    2:{name:"pCO2",low:35,high:45,words:["pco2","paco2","hypercap","respiratory","abg"]},
+    3:{name:"pO2",low:80,high:105,words:["po2","pao2","hypox","oxygen","abg"]},
+    4:{name:"HCO3",low:22,high:26,words:["hco3","bicarbonate","acidosis","alkalosis","abg"]}
+  },
+  SEROLOGY: {
+    1:{name:"HIV I & II",qualitative:"reactive",words:["hiv","retroviral","art","seropositive"]},
+    2:{name:"HBsAg",qualitative:"reactive",words:["hbsag","hepatitis b","hbv","seropositive"]},
+    3:{name:"Anti-HCV",qualitative:"reactive",words:["hcv","hepatitis c","seropositive"]},
+    4:{name:"VDRL",qualitative:"reactive",words:["vdrl","syphilis","rpr"]},
+    5:{name:"Dengue",qualitative:"reactive",words:["dengue","ns1","febrile"]}
+  },
+  URINE: {
+    1:{name:"Urine Albumin",qualitative:"urine",words:["proteinuria","albuminuria","urine albumin","nephro","uti"]},
+    2:{name:"Urine Sugar",qualitative:"urine",words:["glycosuria","urine sugar","diabet","dm"]},
+    3:{name:"Urine Ketones",qualitative:"urine",words:["ketone","ketonuria","dka","starvation"]}
   }
 };
 
@@ -43,7 +98,6 @@ const isoDate = value => {
 const days = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 const display = iso => iso.split("-").reverse().join("/");
 
-// "x 5 days", "for 2 weeks", "* 10 d"
 const durationPattern = /(?:[x×*]|\bfor)\s*(\d+)\s*(days?|d|weeks?|wks?)\b/gi;
 export function durations(text) {
   const found = [];
@@ -68,14 +122,42 @@ function mentioned(words, text) {
     : lower.includes(word));
 }
 
+function isQualitativeAbnormal(kind, raw) {
+  const text = String(raw || "").trim();
+  if (!text) return false;
+  if (kind === "reactive") {
+    if (/\b(?:non[-\s]?reactive|negative|not\s+detected)\b/i.test(text)) return false;
+    return /\b(?:reactive|positive|detected)\b/i.test(text);
+  }
+  if (kind === "urine") {
+    return /^(?:[2-4]\+(?:\s|$)|(?:positive|present)\b)/i.test(text);
+  }
+  return false;
+}
+
 export function findAbnormalLabs(series = []) {
   const out = [];
   const sorted = [...series].sort((a, b) => String((a.date || "") + (a.time || "")).localeCompare(String((b.date || "") + (b.time || ""))));
   for (const row of sorted) {
     for (const [index, raw] of Object.entries(row.values || {})) {
       const range = ranges[row.panel]?.[index];
+      if (!range) continue;
+      if (range.qualitative) {
+        if (!isQualitativeAbnormal(range.qualitative, raw)) continue;
+        out.push({
+          panel: row.panel,
+          date: row.date || "",
+          time: row.time || "",
+          index: String(index),
+          name: range.name,
+          raw: String(raw).trim(),
+          direction: "positive",
+          words: range.words
+        });
+        continue;
+      }
       let value = number(raw);
-      if (!range || value === null) continue;
+      if (value === null) continue;
       if (range.scale && /lakh/i.test(raw)) value = value * 100;
       else if (range.scale && value >= range.scale) value = value / range.scale;
       if (value >= range.low && value <= range.high) continue;
@@ -88,7 +170,8 @@ export function findAbnormalLabs(series = []) {
         raw: String(raw).trim(),
         direction: value < range.low ? "low" : "high",
         low: range.low,
-        high: range.high
+        high: range.high,
+        words: range.words
       });
     }
   }
@@ -117,15 +200,16 @@ function wrappedLines(text, width = 88) {
   if (!clean) return 0;
   return clean.split(/\r?\n/).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.trim().length / width)), 0);
 }
-// Rough line-budget estimate for keeping the Surgery master on 2 pages (front and back).
+
 export function estimatePrintFit(fields = {}, series = []) {
   let lines = 32;
   for (const name of narrativeFields) lines += wrappedLines(fields[name]);
-  const extraRows = ["CBC","RFT","LFT"].reduce((sum, panel) => {
+  const coreCounts = ["CBC","RFT","LFT"].reduce((sum, panel) => {
     const count = series.filter(row => row.panel === panel).length;
     return sum + Math.max(0, count - 1);
   }, 0);
-  lines += extraRows * 1.6;
+  const extraPanelRows = series.filter(row => !["CBC","RFT","LFT"].includes(row.panel)).length;
+  lines += coreCounts * 1.6 + extraPanelRows * 1.8;
   if (String(fields.oncologist || "").trim()) lines += 1.5;
   if (String(fields.oncologySignoff || "").trim()) lines += 1.5;
   const pages = Math.max(1, Math.round((lines / 46) * 10) / 10);
@@ -136,7 +220,6 @@ export function estimatePrintFit(fields = {}, series = []) {
   return {pages, lines:Math.round(lines), overLimit, message};
 }
 
-// fields: form values (dates as yyyy-mm-dd). series: confirmed lab rows [{panel,date,values:{index:value}}].
 export function checkBeforePrinting(fields, series = []) {
   const warnings = [];
   const missing = mandatoryFields.filter(([name]) => !String(fields[name] || "").trim()).map(([,label]) => label);
@@ -158,21 +241,14 @@ export function checkBeforePrinting(fields, series = []) {
 
   const narrative = [fields.course, fields.history, fields.treatment, fields.diagnosis, fields.otherLabs].join(" ");
   const flagged = new Set();
-  for (const row of series) {
-    for (const [index, raw] of Object.entries(row.values || {})) {
-      const range = ranges[row.panel]?.[index];
-      let value = number(raw);
-      if (!range || value === null) continue;
-      if (range.scale && /lakh/i.test(raw)) value = value * 100;
-      else if (range.scale && value >= range.scale) value = value / range.scale;
-      if (value >= range.low && value <= range.high) continue;
-      if (mentioned(range.words, narrative) || flagged.has(range.name)) continue;
-      flagged.add(range.name);
-      const direction = value < range.low ? "low" : "high";
-      const when = row.date ? " on " + display(row.date) : "";
-      warnings.push({kind:"lab", text:range.name + " " + String(raw).trim() + when + " is " + direction +
-        " (usual " + range.low + "-" + range.high + ") and is not mentioned in the course or history."});
-    }
+  for (const item of findAbnormalLabs(series)) {
+    if (mentioned(item.words, narrative) || flagged.has(item.name)) continue;
+    flagged.add(item.name);
+    const when = item.date ? " on " + display(item.date) : "";
+    const detail = item.direction === "positive"
+      ? item.name + " " + item.raw + when + " is reactive/abnormal and is not mentioned in the course or history."
+      : item.name + " " + item.raw + when + " is " + item.direction + " (usual " + item.low + "-" + item.high + ") and is not mentioned in the course or history.";
+    warnings.push({kind:"lab", text:detail});
   }
   const fit = estimatePrintFit(fields, series);
   if (fit.overLimit) warnings.push({kind:"layout", text:fit.message});

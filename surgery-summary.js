@@ -1,6 +1,7 @@
 import {bindSummaryWriter} from "./summary-writer.js";
 import {masterParts, panels} from "./surgery-master.js";
-import {readPdf} from "./lab-pdf.js?v=layout-fix";
+import {allPanels, panelLabels, imagingMicroChips, formatExtraSeriesForWord} from "./investigations.js";
+import {readPdf} from "./lab-pdf.js?v=all-labs";
 import {checkBeforePrinting, estimatePrintFit, findAbnormalLabs, formatAbnormalLabSummary} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
@@ -78,9 +79,10 @@ export function fillMaster(values, series = []) {
       return replaceFields(row,fields);
     }).join("");
   });
-  if (values.otherLabs?.trim()) {
+  const extraText = [formatExtraSeriesForWord(series), String(values.otherLabs || "").trim()].filter(Boolean).join("\n");
+  if (extraText) {
     const end = content.lastIndexOf("</w:tbl>") + "</w:tbl>".length;
-    const extra = replaceFields('<w:p><w:r><w:t xml:space="preserve">Other investigations: {{otherLabs}}</w:t></w:r></w:p>',values);
+    const extra = replaceFields('<w:p><w:r><w:t xml:space="preserve">Other investigations: {{otherLabsCombined}}</w:t></w:r></w:p>', {otherLabsCombined: extraText});
     content = content.slice(0,end) + extra + content.slice(end);
   }
   return zip({...masterParts,"word/document.xml":replaceFields(content,values)});
@@ -415,7 +417,9 @@ function setup() {
   for (const [panel,columns] of Object.entries(panels)) {
     block(stepPanels.labs, panel + " (manual row)", columns.map((name,index)=>[panel+index,name,name==="Date" ? "date" : "text"]));
   }
-  block(stepPanels.labs, "Additional investigations", [["otherLabs","Other verified results, with date and units","long"]]);
+  const extraCard = block(stepPanels.labs, "Imaging, Microbiology, Histopathology & Other Investigations", [["otherLabs","USG, CT, X-Ray, ECG, Culture/Sensitivity, Biopsy/HPE, Tumor Markers or any custom lab","long"]]);
+  attachQuickChips(extraCard, "otherLabs", imagingMicroChips);
+  attachSlashCommands(extraCard.querySelector('[name="otherLabs"]'), currentSpecialty);
 
   const stepTabs = [...document.querySelectorAll("[data-step]")];
   const showStep = name => {
@@ -611,15 +615,17 @@ function setup() {
     if (insertAbnBtn) insertAbnBtn.hidden = !abnormals.length;
     for (const group of [...series].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))) {
       const row = make("article");
-      const details = Object.entries(group.values).map(([index,result])=>panels[group.panel][index] + " " + result);
+      const cols = allPanels[group.panel] || panels[group.panel] || [];
+      const details = Object.entries(group.values).map(([index,result])=>(cols[index] || ("Item " + index)) + " " + result);
       const rowAbn = findAbnormalLabs([group]);
-      row.append(make("strong",group.panel + " - " + wordDate(group.date) + (group.time ? " " + group.time : "")));
+      row.append(make("strong",(panelLabels[group.panel] || group.panel) + " - " + wordDate(group.date) + (group.time ? " " + group.time : "")));
       if (rowAbn.length) {
         const flags = document.createElement("div");
         flags.className = "summary-actions";
         flags.style.width = "100%";
         for (const item of rowAbn) {
-          const pill = make("span", item.name + " " + item.raw + (item.direction === "high" ? " ▲" : " ▼"));
+          const arrow = item.direction === "high" ? " ▲" : (item.direction === "low" ? " ▼" : " !");
+          const pill = make("span", item.name + " " + item.raw + arrow);
           pill.className = "badge badge-urgent";
           flags.append(pill);
         }
@@ -654,7 +660,8 @@ function setup() {
     timeInput.value = group.time || "";
     for (const input of [dateInput,timeInput]) {input.removeAttribute("name"); input.removeAttribute("required");}
     grid.append(dateField,timeField);
-    const labInputs = panels[group.panel].slice(1).map((name,index) => {
+    const cols = allPanels[group.panel] || panels[group.panel] || [];
+    const labInputs = cols.slice(1).map((name,index) => {
       const item = field("review-value",name,"text");
       const input = item.querySelector("input");
       input.removeAttribute("name");
@@ -705,7 +712,7 @@ function setup() {
       renderSeries();
       renderPrep();
     };
-    card.append(make("h3",group.panel),grid,confirmLabel,cardStatus,add);
+    card.append(make("h3", panelLabels[group.panel] || group.panel),grid,confirmLabel,cardStatus,add);
     parent.append(card);
   }
   document.getElementById("add-lab-row").onclick = () => {
@@ -737,7 +744,7 @@ function setup() {
           } else if (report.reason === "scanned") {
             reportCard.append(make("p","No selectable text was found (this looks like a scanned or image-only PDF). Open the original PDF and add results manually."));
           } else if (!report.rows.length) {
-            reportCard.append(make("p","Selectable text was read, but no supported CBC, RFT, or LFT rows matched. Open the original PDF and add results manually."));
+            reportCard.append(make("p","Selectable text was read, but no supported lab rows matched. Open the original PDF and add results manually or under Imaging & Other Investigations."));
           }
           if (report.ambiguous && report.rows.length) {
             reportCard.append(make("p","Conflicting values for the same test were omitted. Check the original PDF and enter the verified value manually."));
@@ -882,7 +889,7 @@ function setup() {
       const manual = manualRows(data);
       const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
       const body = document.getElementById("preview-body");
-      if (body) body.innerHTML = buildPreviewHtml(data, rows, panels);
+      if (body) body.innerHTML = buildPreviewHtml(data, rows, allPanels);
       previewSheet.hidden = false;
       closePreview?.focus();
     };

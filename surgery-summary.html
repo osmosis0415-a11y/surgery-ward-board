@@ -13,7 +13,7 @@
 <script src="./specialties.js"></script>
 <script src="./unit-config.js"></script>
 <script src="./device-lock.js"></script>
-<script type="module" src="./surgery-summary.js?v=9"></script>
+<script type="module" src="./surgery-summary.js?v=10"></script>
 </head>
 <body>
 <header>
@@ -113,7 +113,22 @@
           <button type="button" id="import-labs">Review PDFs</button>
         </div>
         <div class="summary-actions">
-          <label>Panel <select id="lab-panel"><option>CBC</option><option>RFT</option><option>LFT</option></select></label>
+          <label>Investigation panel
+            <select id="lab-panel">
+              <option value="CBC">CBC</option>
+              <option value="RFT">RFT</option>
+              <option value="LFT">LFT</option>
+              <option value="COAG">Coagulation (PT / INR / aPTT)</option>
+              <option value="SUGAR">Glycaemic (RBS / FBS / HbA1c)</option>
+              <option value="ELECTROLYTES">Electrolytes (Cl / Ca / Mg / PO4)</option>
+              <option value="INFLAM">Pancreatic / CRP / ESR / Trop / Lactate</option>
+              <option value="THYROID">Thyroid (TSH / T3 / T4)</option>
+              <option value="LIPID">Lipid Profile</option>
+              <option value="ABG">Arterial Blood Gas (ABG)</option>
+              <option value="SEROLOGY">Viral &amp; Infectious Serology</option>
+              <option value="URINE">Urine Routine &amp; Microscopy</option>
+            </select>
+          </label>
           <button type="button" class="secondary" id="add-lab-row" style="align-self:end">+ Manual dated row</button>
         </div>
         <p id="report-status" role="status" class="note"></p>
