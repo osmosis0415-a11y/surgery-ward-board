@@ -1,5 +1,12 @@
 "use strict";
 const ordersForm = document.getElementById("orders-form");
+const ordersFileMeta = document.getElementById("orders-file-meta");
+if (ordersForm && ordersFileMeta) {
+  ordersForm.elements.photo.addEventListener("change", () => {
+    const count = ordersForm.elements.photo.files.length;
+    ordersFileMeta.textContent = count ? count + " photo(s) selected" : "JPG / PNG / WebP";
+  });
+}
 const ordersHistory = document.getElementById("orders-history");
 const ordersDate = document.getElementById("orders-date");
 const ordersList = document.getElementById("orders-list");
@@ -113,6 +120,7 @@ ordersForm.onsubmit = async event => {
       for (const photo of files) store.add({date,photo});
     });
     ordersForm.reset();
+    if (ordersFileMeta) ordersFileMeta.textContent = "JPG / PNG / WebP";
     ordersDate.value = date;
     ordersHistory.open = false;
     await showOrderPhotos();

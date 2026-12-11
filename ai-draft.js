@@ -291,6 +291,8 @@ export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
     const checked = get("ai-photo-checked");
     if (checked) checked.checked = false;
     const file = photoInput.files[0];
+    const meta = get("ai-photo-meta");
+    if (meta) meta.textContent = file ? file.name : "JPG / PNG";
     if (!file) return;
     try {
       currentBitmap = await createImageBitmap(file);

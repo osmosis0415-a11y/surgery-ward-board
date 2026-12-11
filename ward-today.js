@@ -29,6 +29,38 @@ function persist() {
   try { localStorage.setItem(storageKey, JSON.stringify(state)); return true; }
   catch { return false; }
 }
+
+let toastTimer;
+function showToast(message, undoLabel, undoAction) {
+  const box = byId("toast");
+  if (!box) return;
+  clearTimeout(toastTimer);
+  box.replaceChildren(make("span", message));
+  if (undoLabel && undoAction) {
+    const btn = make("button", undoLabel);
+    btn.type = "button";
+    btn.className = "secondary";
+    btn.onclick = () => {
+      clearTimeout(toastTimer);
+      box.hidden = true;
+      undoAction();
+    };
+    box.append(btn);
+  }
+  box.hidden = false;
+  toastTimer = setTimeout(() => { box.hidden = true; }, undoAction ? 6000 : 3000);
+}
+
+// Tab navigation (keeps Today, Ward, Tasks, Photos, Device each on 1 clean screen)
+const tabButtons = [...document.querySelectorAll(".tab-btn[data-tab]")];
+const tabPanels = [...document.querySelectorAll(".tab-panel[data-panel]")];
+function showTab(name) {
+  if (!tabPanels.length) return;
+  for (const btn of tabButtons) btn.setAttribute("aria-selected", String(btn.dataset.tab === name));
+  for (const panel of tabPanels) panel.hidden = panel.dataset.panel !== name;
+}
+for (const btn of tabButtons) btn.onclick = () => showTab(btn.dataset.tab);
+
 function addDemoCases() {
   const demoCases = [
     {id:"DEMO-001", kind:"Investigation", detail:"CBC report ready to print", stage:5},
@@ -65,13 +97,11 @@ function addDemoCases() {
   state.demoPatientsAdded = true;
   persist();
 }
-// The real board never gets the fictional DEMO cases. Remove any that older versions added.
 function removeDemoCases() {
   const isDemo = id => /^DEMO-/i.test(id || "");
   state.patients = state.patients.filter(patient => !isDemo(patient.id));
   state.tasks = state.tasks.filter(task => !isDemo(task.patient));
 }
-// Dressing now ends at "Done"; the PG verifies it like other tasks. Convert old "Verified" stages.
 function migrateTasks() {
   for (const task of state.tasks) {
     if (task.kind === "Dressing" && task.stage > 1) Object.assign(task, {stage:1, verified:true});
@@ -95,7 +125,15 @@ function button(parent, label, action, secondary = false) {
   if (secondary) btn.className = "secondary";
   btn.onclick = action;
   parent.append(btn);
+  return btn;
 }
+function setPill(id, label, count, tone) {
+  const el = byId(id);
+  if (!el) return;
+  el.textContent = label + " (" + count + ")";
+  el.className = count === 0 ? "pill-zero" : "pill-" + tone;
+}
+
 const taskForm = byId("task");
 for (const kind of Object.keys(stages)) taskForm.elements.kind.add(new Option(kind, kind));
 byId("patients").onsubmit = event => {
@@ -106,13 +144,15 @@ byId("patients").onsubmit = event => {
     byId("progress").textContent = "Enter UHIDs using letters, numbers or hyphens.";
     return;
   }
-  for (const id of new Set(ids.map(id => id.toUpperCase()))) {
+  const unique = [...new Set(ids.map(id => id.toUpperCase()))];
+  for (const id of unique) {
     const patient = state.patients.find(item => item.id === id);
     if (patient) patient.active = true;
     else state.patients.push({id, active:true, checked:""});
   }
   form.reset();
   save();
+  showToast("Added " + unique.length + " patient" + (unique.length === 1 ? "" : "s") + " to ward.");
 };
 taskForm.onsubmit = event => {
   event.preventDefault();
@@ -124,15 +164,24 @@ taskForm.onsubmit = event => {
   state.tasks.push(task);
   taskForm.reset();
   save();
+  showToast("Added " + task.kind + " for " + task.patient + ".");
 };
-function startDischarge(patientId) {
-  if (state.tasks.some(task => task.patient === patientId && task.kind === "Discharge" && !complete(task))) {
-    showDischarges();
-    return;
-  }
+function quickAddTask(patientId, kind, detail = "") {
   const now = new Date().toISOString();
-  state.tasks.push({patient:patientId, kind:"Discharge", detail:"", owner:"", due:"", stage:0, verified:false, updated:now, times:{0:now}});
+  const task = {patient:patientId, kind, detail, owner:"", due:"", stage:0, verified:false, updated:now};
+  if (kind === "Discharge") task.times = {0:now};
+  state.tasks.push(task);
   save();
+  showToast("Added " + (detail || kind) + " for " + patientId + ".");
+}
+function startDischarge(patientId) {
+  if (!state.tasks.some(task => task.patient === patientId && task.kind === "Discharge" && !complete(task))) {
+    const now = new Date().toISOString();
+    state.tasks.push({patient:patientId, kind:"Discharge", detail:"", owner:"", due:"", stage:0, verified:false, updated:now, times:{0:now}});
+    save();
+    showToast("Discharge timer started for " + patientId + ".");
+  }
+  showTab("today");
   showDischarges();
 }
 function activePatientIds() {
@@ -143,7 +192,8 @@ function renderDischarges() {
   const activeIds = activePatientIds();
   const list = flow.dischargesToday(state.tasks.filter(task => activeIds.has(task.patient) || task.stage === stages.Discharge.length - 1));
   const open = list.filter(entry => !entry.done);
-  byId("discharges").textContent = "Discharges today (" + open.length + ")";
+  const anyLate = open.some(entry => entry.minutes > flow.LONG_WAIT);
+  setPill("discharges", "Discharges today", open.length, anyLate ? "urgent" : "teal");
   const week = flow.weeklyMedian(state.tasks);
   byId("discharge-median").textContent = week.count
     ? "Last 7 days: median " + flow.formatMinutes(week.median) + " from discharge decision to bed free (" + week.count + " discharge" + (week.count === 1 ? "" : "s") + ")."
@@ -151,7 +201,7 @@ function renderDischarges() {
   const area = byId("discharge-list");
   area.replaceChildren();
   if (area.hidden) return;
-  if (!list.length) area.append(make("p", "No discharges started today. Tap Start discharge on a patient when the decision is made."));
+  if (!list.length) area.append(make("p", "No discharges started today. Open a patient in Ward and tap More -> Start discharge."));
   for (const entry of list) {
     const row = make("article");
     if (!entry.done && entry.minutes > flow.LONG_WAIT) row.className = "late";
@@ -178,13 +228,29 @@ const queues = {
   discharge: item => item.kind === "Discharge" && !complete(item)
 };
 function openQueue(filter) {
+  showTab("tasks");
   byId("filter").value = filter;
   byId("task-patient").value = "";
   renderTasks();
   byId("items").scrollIntoView({block:"start"});
 }
+
+const quickChips = [
+  ["CBC", "Investigation", "CBC"],
+  ["RFT / LFT", "Investigation", "RFT / LFT"],
+  ["Dressing", "Dressing", ""],
+  ["PAE", "PAE", ""],
+  ["Consent", "Consent", ""],
+  ["Radiology", "Radiology", ""],
+  ["Fitness", "Specialty fitness", ""],
+  ["OT list", "OT list", ""],
+  ["OT material", "OT material", ""]
+];
+
 function render() {
   const active = state.patients.filter(patient => patient.active);
+  const onboarding = byId("empty-onboarding");
+  if (onboarding) onboarding.hidden = active.length > 0;
   const ward = byId("ward");
   const selected = taskForm.elements.patient.value;
   ward.replaceChildren();
@@ -196,39 +262,77 @@ function render() {
   const unchecked = byId("unchecked").checked;
   const activeIds = new Set(active.map(p => p.id));
   const activeTasks = state.tasks.filter(task => activeIds.has(task.patient));
-  byId("today-unchecked").textContent = "Unchecked UHIDs (" + active.filter(p => p.checked !== day()).length + ")";
-  byId("preparation").textContent = "Pre-op pending (" + activeTasks.filter(queues.preparation).length + ")";
-  byId("dressing").textContent = "Dressings to verify (" + activeTasks.filter(queues.dressing).length + ")";
+  const uncheckedCount = active.filter(p => p.checked !== day()).length;
+  const prepCount = activeTasks.filter(queues.preparation).length;
+  const dressingCount = activeTasks.filter(queues.dressing).length;
   const ready = activeTasks.filter(t => t.kind === "Investigation" && t.stage === 5).length;
   const unfiled = activeTasks.filter(t => t.kind === "Investigation" && t.stage === 6).length;
-  byId("print").textContent = "Ready to print (" + ready + ")";
-  byId("file").textContent = "Awaiting filing (" + unfiled + ")";
+  const pendingCount = activeTasks.filter(t => !complete(t)).length;
+  const tabWard = byId("tab-ward");
+  const tabTasks = byId("tab-tasks");
+  if (tabWard) tabWard.textContent = active.length ? "Ward (" + active.length + ")" : "Ward";
+  if (tabTasks) tabTasks.textContent = pendingCount ? "Tasks (" + pendingCount + ")" : "Tasks";
+  setPill("today-unchecked", "Unchecked UHIDs", uncheckedCount, "warn");
+  setPill("preparation", "Pre-op pending", prepCount, "warn");
+  setPill("dressing", "Dressings to verify", dressingCount, "warn");
+  setPill("print", "Ready to print", ready, "teal");
+  setPill("file", "Awaiting filing", unfiled, "teal");
   byId("morning").textContent = ready + " ready to print (about " + ready * 4 + " min), " + unfiled + " awaiting filing";
-  for (const patient of active.filter(p => p.id.includes(term) && (!unchecked || p.checked !== day()))) {
-    const row = make("article");
-    row.append(make("strong", patient.id));
-    button(row, patient.checked === day() ? "Checked today  -  undo" : "Mark checked", () => {
-      patient.checked = patient.checked === day() ? "" : day();
+  const shown = active.filter(p => p.id.includes(term) && (!unchecked || p.checked !== day()));
+  if (!shown.length) ward.append(make("p", active.length ? "No matching UHIDs." : "No patients added yet. Paste UHIDs above to begin."));
+  for (const patient of shown) {
+    const card = make("article");
+    card.className = "patient-card";
+    const top = make("div");
+    top.className = "patient-row";
+    top.append(make("strong", patient.id));
+    const isChecked = patient.checked === day();
+    button(top, isChecked ? "Checked today" : "Mark checked", () => {
+      patient.checked = isChecked ? "" : day();
       save();
-    });
-    button(row, "Tasks", () => {
+    }, isChecked);
+    const tray = make("div");
+    tray.className = "chip-tray";
+    tray.hidden = true;
+    tray.append(make("span", "Quick-add task:"));
+    for (const [label, kind, detail] of quickChips) {
+      const chip = make("button", "+ " + label);
+      chip.type = "button";
+      chip.className = "chip-btn";
+      chip.onclick = () => quickAddTask(patient.id, kind, detail);
+      tray.append(chip);
+    }
+    button(top, "+ Task", () => { tray.hidden = !tray.hidden; }, true);
+    const more = make("details");
+    more.className = "more-actions";
+    const summary = make("summary", "More ▾");
+    const menu = make("div");
+    menu.className = "more-menu";
+    button(menu, "View tasks", () => {
+      showTab("tasks");
       taskForm.elements.patient.value = patient.id;
       byId("task-patient").value = patient.id;
       byId("filter").value = "all";
       renderTasks();
       byId("items").scrollIntoView({block:"start"});
     }, true);
-    button(row, "Start discharge", () => startDischarge(patient.id), true);
-    button(row, "Discharge draft", () => {
+    button(menu, "Start discharge", () => startDischarge(patient.id), true);
+    button(menu, "Discharge draft", () => {
       sessionStorage.setItem("surgery-summary-uhid", patient.id);
       window.location.href = "./surgery-summary.html";
     }, true);
-    button(row, "Archive patient", () => {
-      if (!confirm("Remove this patient from the active ward list? Their tasks stay available.")) return;
+    button(menu, "Archive patient", () => {
       patient.active = false;
       save();
+      showToast("Archived " + patient.id + " (tasks remain searchable).", "Undo", () => {
+        patient.active = true;
+        save();
+      });
     }, true);
-    ward.append(row);
+    more.append(summary, menu);
+    top.append(more);
+    card.append(top, tray);
+    ward.append(card);
   }
   renderDischarges();
   renderTasks();
@@ -260,6 +364,8 @@ function renderTasks() {
   for (const item of visible) {
     const row = make("article");
     const text = make("div");
+    text.style.flex = "1";
+    text.style.minWidth = "200px";
     text.append(make("strong", item.patient + "  -  " + item.kind),
       make("p", [item.detail, item.owner || "Unassigned", item.due && ("Due " + item.due.replace("T", " "))].filter(Boolean).join("  -  ")));
     if (item.kind === "Discharge" && item.times) {
@@ -277,10 +383,25 @@ function renderTasks() {
     if (!complete(item)) {
       const next = stages[item.kind][item.stage + 1];
       button(row, "Mark " + next.toLowerCase(), () => update(item,{stage:item.stage + 1,verified:false}));
+      const handoverBox = make("div");
+      handoverBox.className = "handover-box";
+      handoverBox.hidden = true;
+      const ownerInput = make("input");
+      ownerInput.type = "text";
+      ownerInput.placeholder = "Incoming team member (blank = anyone)";
+      ownerInput.value = item.owner || "";
+      ownerInput.style.flex = "1";
+      button(handoverBox, "Save handover", () => {
+        update(item, {owner:ownerInput.value.trim()});
+        showToast("Handed over " + item.patient + " " + item.kind + ".");
+      });
+      button(handoverBox, "Cancel", () => { handoverBox.hidden = true; }, true);
+      handoverBox.prepend(ownerInput);
       button(row, "Handover", () => {
-        const owner = prompt("Incoming team member. Leave blank for anyone to pick up.", item.owner);
-        if (owner !== null) update(item,{owner:owner.trim()});
+        handoverBox.hidden = !handoverBox.hidden;
+        if (!handoverBox.hidden) ownerInput.focus();
       }, true);
+      row.append(handoverBox);
     } else if (item.kind !== "Discharge") {
       button(row, item.verified ? "Verified  -  undo" : "Mark verified", () => update(item,{verified:!item.verified}), true);
     }
@@ -296,6 +417,15 @@ byId("demo").onclick = () => {
   addDemoCases();
   render();
 };
+const onboardingAdd = byId("onboarding-add");
+if (onboardingAdd) {
+  onboardingAdd.onclick = () => {
+    showTab("ward");
+    byId("patients").elements.ids.focus();
+  };
+}
+const onboardingDemo = byId("onboarding-demo");
+if (onboardingDemo) onboardingDemo.onclick = () => { window.location.href = "./demo.html"; };
 byId("discharges").onclick = () => {
   const area = byId("discharge-list");
   if (area.hidden) showDischarges();
@@ -312,12 +442,14 @@ if (demoMode) {
     byId("task-patient").value = "";
     byId("filter").value = "pending";
     render();
+    showToast("Demo board reset.");
   };
 }
 for (const filter of ["print", "file", "preparation", "dressing"]) {
   byId(filter).onclick = () => openQueue(filter);
 }
 byId("today-unchecked").onclick = () => {
+  showTab("ward");
   byId("unchecked").checked = true;
   byId("search").value = "";
   render();
@@ -339,6 +471,7 @@ if (!demoMode && exportBtn && importInput) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     if (deviceStatus) deviceStatus.textContent = "Board backup downloaded (" + state.patients.length + " patient(s), " + state.tasks.length + " task(s)). Photos and PIN are not included.";
+    showToast("Board backup downloaded.");
   };
   importInput.onchange = async () => {
     const file = importInput.files[0];
@@ -356,6 +489,7 @@ if (!demoMode && exportBtn && importInput) {
       migrateTasks();
       save();
       if (deviceStatus) deviceStatus.textContent = "Board restored: " + state.patients.length + " patient(s), " + state.tasks.length + " task(s).";
+      showToast("Backup restored (" + restored.patients.length + " patients).");
     } catch (err) {
       if (deviceStatus) deviceStatus.textContent = err?.message || "Could not restore that backup file.";
     }

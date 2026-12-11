@@ -4,6 +4,7 @@ import {readPdf} from "./lab-pdf.js?v=layout-fix";
 import {checkBeforePrinting, estimatePrintFit} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
+import {courseChips, adviceChips, medOptions, formatMedLine, appendLine} from "./surgery-chips.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -121,9 +122,10 @@ function progressFor(fields, confirmedCount) {
   ];
 }
 const sections = [
-  ["Patient details", [["name","Patient name"],["uhid","UHID"],["ip","IP number"],["ward","Ward"],["age","Age"],["sex","Sex"],["unit","Surgery unit"],["admit","Admission date","date"],["discharge","Discharge date","date"]]],
-  ["Unit and clinical details", [["unitHead","Unit head"],["consultants","Admitting consultants"],["oncologist","Admitting radiation oncologist, if applicable"],["diagnosis","Diagnosis"],["complaints","Presenting complaints","long"],["history","History of presenting illness","long"],["past","Past history","long"],["personal","Personal history"],["family","Family history"],["exam","Examination","long"]]],
-  ["Discharge and review", [["treatment","Treatment received during admission","long"],["course","Course in hospital","long"],["medicines","Take-home medicines confirmed by SR","long"],["advice","Discharge advice","long"],["followUp","Review / follow-up"],["condition","Condition at discharge"],["signers","Consultant names"],["roles","Consultant roles"],["oncologySignoff","Radiation oncology sign-off, if applicable"],["explained","Summary explained by"],["issued","Summary issued to"],["emergency","Emergency contact"]]]
+  ["patient", "Patient details", [["name","Patient name"],["uhid","UHID"],["ip","IP number"],["ward","Ward"],["age","Age"],["sex","Sex"],["unit","Surgery unit"],["admit","Admission date","date"],["discharge","Discharge date","date"]]],
+  ["patient", "Unit & consultants", [["unitHead","Unit head"],["consultants","Admitting consultants"],["oncologist","Admitting radiation oncologist, if applicable"]]],
+  ["clinical", "Clinical history & course", [["diagnosis","Diagnosis"],["complaints","Presenting complaints","long"],["history","History of presenting illness","long"],["past","Past history","long"],["personal","Personal history"],["family","Family history"],["exam","Examination","long"],["course","Course in hospital","long"]]],
+  ["discharge", "Treatment, take-home meds & sign-off", [["treatment","Treatment received during admission","long"],["medicines","Take-home medicines confirmed by SR","long"],["advice","Discharge advice","long"],["followUp","Review / follow-up"],["condition","Condition at discharge"],["signers","Consultant names"],["roles","Consultant roles"],["oncologySignoff","Radiation oncology sign-off, if applicable"],["explained","Summary explained by"],["issued","Summary issued to"],["emergency","Emergency contact"]]]
 ];
 function field(name,label,type) {
   const holder = document.createElement("label");
@@ -134,6 +136,67 @@ function field(name,label,type) {
   holder.append(input);
   return holder;
 }
+function attachQuickChips(container, targetName, chips) {
+  const target = container.querySelector('[name="' + targetName + '"]');
+  if (!target) return;
+  const bar = document.createElement("div");
+  bar.className = "quick-chips";
+  bar.style.marginTop = ".35rem";
+  const lbl = document.createElement("span");
+  lbl.className = "note";
+  lbl.textContent = "Quick insert:";
+  bar.append(lbl);
+  for (const item of chips) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip-btn";
+    btn.textContent = "+ " + item.label;
+    btn.onclick = () => {
+      target.value = appendLine(target.value, item.text);
+      target.dispatchEvent(new Event("input", {bubbles:true}));
+      target.focus();
+    };
+    bar.append(btn);
+  }
+  target.parentElement.append(bar);
+}
+function attachMedBuilder(container, targetName, heading) {
+  const target = container.querySelector('[name="' + targetName + '"]');
+  if (!target) return;
+  const bar = document.createElement("div");
+  bar.className = "med-builder";
+  const makeSelect = (label, options, blank) => {
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", label);
+    if (blank) sel.add(new Option(blank, ""));
+    for (const opt of options) sel.add(new Option(opt, opt));
+    return sel;
+  };
+  const formSel = makeSelect(heading + " form", medOptions.forms);
+  const drugInput = document.createElement("input");
+  drugInput.type = "text";
+  drugInput.placeholder = "Medicine & dose (e.g. Paracetamol 650 mg)";
+  const routeSel = makeSelect(heading + " route", medOptions.routes);
+  const freqSel = makeSelect(heading + " frequency", medOptions.frequencies);
+  const durSel = makeSelect(heading + " duration", medOptions.durations, "Duration");
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "secondary";
+  addBtn.textContent = "+ Add line";
+  addBtn.onclick = () => {
+    const line = formatMedLine({
+      form: formSel.value, drug: drugInput.value,
+      route: routeSel.value, frequency: freqSel.value, duration: durSel.value
+    });
+    if (!line) { drugInput.focus(); return; }
+    target.value = appendLine(target.value, line);
+    target.dispatchEvent(new Event("input", {bubbles:true}));
+    drugInput.value = "";
+    drugInput.focus();
+  };
+  bar.append(formSel, drugInput, routeSel, freqSel, durSel, addBtn);
+  target.parentElement.insertBefore(bar, target);
+}
 function block(container,title,fields) {
   const card = document.createElement("section");
   const heading = document.createElement("h2");
@@ -143,17 +206,49 @@ function block(container,title,fields) {
   for (const args of fields) grid.append(field(...args));
   card.append(heading,grid);
   container.append(card);
+  return card;
 }
 function setup() {
   const form = document.getElementById("summary");
   const target = document.getElementById("summary-fields");
   const messages = document.getElementById("summary-status");
-  for (const [title,fields] of sections.slice(0,2)) block(target,title,fields);
-  for (const [panel,columns] of Object.entries(panels)) {
-    block(target,panel,columns.map((name,index)=>[panel+index,name,name==="Date" ? "date" : "text"]));
+  const stepPanels = {};
+  for (const name of ["patient","clinical","labs","discharge"]) {
+    const panel = document.createElement("div");
+    panel.className = "tab-panel";
+    panel.dataset.stepPanel = name;
+    panel.hidden = name !== "patient";
+    target.append(panel);
+    stepPanels[name] = panel;
   }
-  block(target,"Additional investigations",[["otherLabs","Other verified results, with date and units","long"]]);
-  block(target,...sections[2]);
+  for (const [step, title, fields] of sections) {
+    const card = block(stepPanels[step], title, fields);
+    if (step === "clinical") attachQuickChips(card, "course", courseChips);
+    if (step === "discharge") {
+      attachMedBuilder(card, "treatment", "Inpatient treatment");
+      attachMedBuilder(card, "medicines", "Take-home medicine");
+      attachQuickChips(card, "advice", adviceChips);
+    }
+  }
+  for (const [panel,columns] of Object.entries(panels)) {
+    block(stepPanels.labs, panel + " (manual row)", columns.map((name,index)=>[panel+index,name,name==="Date" ? "date" : "text"]));
+  }
+  block(stepPanels.labs, "Additional investigations", [["otherLabs","Other verified results, with date and units","long"]]);
+
+  const stepTabs = [...document.querySelectorAll(".tab-btn[data-step]")];
+  const showStep = name => {
+    for (const btn of stepTabs) btn.setAttribute("aria-selected", String(btn.dataset.step === name));
+    for (const [key, panel] of Object.entries(stepPanels)) panel.hidden = key !== name;
+  };
+  for (const btn of stepTabs) btn.onclick = () => showStep(btn.dataset.step);
+
+  const toolTabs = [...document.querySelectorAll(".tab-btn[data-tool]")];
+  const toolPanels = [...document.querySelectorAll(".tab-panel[data-tool-panel]")];
+  const showTool = name => {
+    for (const btn of toolTabs) btn.setAttribute("aria-selected", String(btn.dataset.tool === name));
+    for (const panel of toolPanels) panel.hidden = panel.dataset.toolPanel !== name;
+  };
+  for (const btn of toolTabs) btn.onclick = () => showTool(btn.dataset.tool);
   const savedDrafts = document.getElementById("prep-drafts");
   const prepStatus = document.getElementById("prep-status");
   let openedKey = "";
@@ -177,6 +272,13 @@ function setup() {
   const candidates = document.getElementById("report-review");
   const reportStatus = document.getElementById("report-status");
   const pdfInput = document.getElementById("lab-pdfs");
+  const pdfMeta = document.getElementById("pdf-file-meta");
+  if (pdfInput && pdfMeta) {
+    pdfInput.addEventListener("change", () => {
+      const count = pdfInput.files.length;
+      pdfMeta.textContent = count ? count + " PDF(s) selected" : ".pdf";
+    });
+  }
   const sourceUrls = [];
   let importedIds = series.length ? {uhid:cleanId(draft.uhid), ip:cleanIp(draft.ip)} : {uhid:"", ip:""};
   const key = cleanId;
@@ -365,6 +467,7 @@ function setup() {
       }
       reportStatus.textContent = "Review each report and add only the confirmed rows.";
       pdfInput.value = "";
+      if (pdfMeta) pdfMeta.textContent = ".pdf";
     } finally { button.disabled = false; }
   };
   window.addEventListener("pagehide",()=>sourceUrls.forEach(url=>URL.revokeObjectURL(url)));
@@ -372,7 +475,10 @@ function setup() {
   renderPrep();
   bindSummaryWriter(form);
   bindAiDrafting(form, aiProxyUrl, {
-    addLabCandidate: row => reviewRow(row, {}, candidates),
+    addLabCandidate: row => {
+      showTool("pdfs");
+      reviewRow(row, {}, candidates);
+    },
     markAiDrafted: name => {
       const holder = form.elements.namedItem("aiDrafted");
       holder.value = [...new Set([...holder.value.split(",").filter(Boolean), name])].join(",");
@@ -463,6 +569,13 @@ function setup() {
     }
     return manual;
   }
+  const precheckSheet = document.getElementById("precheck-sheet");
+  const closePrecheck = document.getElementById("close-precheck");
+  if (closePrecheck && precheckSheet) {
+    closePrecheck.onclick = () => { precheckSheet.hidden = true; };
+    precheckSheet.onclick = event => { if (event.target === precheckSheet) precheckSheet.hidden = true; };
+    window.addEventListener("keydown", event => { if (event.key === "Escape" && !precheckSheet.hidden) precheckSheet.hidden = true; });
+  }
   document.getElementById("precheck").onclick = () => {
     const data = Object.fromEntries(new FormData(form));
     const manual = manualRows(data);
@@ -479,11 +592,10 @@ function setup() {
     list.className = "precheck-list";
     for (const warning of warnings) list.append(make("li",warning.text));
     if (warnings.length) area.append(list);
-    const hide = make("button","Hide warnings");
-    hide.type = "button";
-    hide.className = "secondary";
-    hide.onclick = () => { area.hidden = true; };
-    area.append(hide);
+    if (precheckSheet) {
+      precheckSheet.hidden = false;
+      closePrecheck?.focus();
+    }
   };
 }
 if (typeof document !== "undefined" && document.getElementById("summary")) setup();

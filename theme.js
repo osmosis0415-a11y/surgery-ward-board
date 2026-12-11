@@ -33,7 +33,8 @@
       try { localStorage.setItem(key, next); } catch {}
       apply(next);
     };
-    header.append(" ", btn);
+    const target = header.querySelector(".header-nav") || header;
+    target.append(" ", btn);
     apply(root.dataset.theme || preferred());
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, {once:true});
