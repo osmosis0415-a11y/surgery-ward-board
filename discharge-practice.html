@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surgery Discharge Practice</title><link rel="stylesheet" href="./style.css">
+<style>select{max-width:100%}.practice-actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}.event{display:grid;gap:.2rem;margin-bottom:.65rem}.muted{color:#526d79}.report-row{margin:.8rem 0;padding:.65rem;border:1px solid #d6e2e7;border-radius:.35rem}.review-list label{display:flex;align-items:center;gap:.55rem}.review-list input{min-height:0}.review-list p{margin-bottom:.6rem}textarea{box-sizing:border-box;width:100%;min-height:8rem;font:inherit}</style>
+<script type="module" src="./discharge-practice.js"></script></head>
+<body><header><h1>Surgery Discharge Practice</h1><p>Fictional charts for first-year PGs</p><a href="./demo.html" style="color:white">Ward demo</a></header>
+<main>
+<section><label>Choose a case <select id="practice-case"></select></label><p id="case-dates"></p></section>
+<section><h2>1. Review the case file</h2><p id="case-diagnosis"></p><p id="case-complaints"></p><ol id="case-timeline"></ol></section>
+<section><h2>2. Check the lab reports</h2>
+<p>Open each fictional PDF and compare its values to the suggested table entries.</p>
+<div class="practice-actions"><button id="read-reports" type="button">Read all sample PDFs</button><span id="report-progress" role="status"></span></div>
+<div id="practice-reports"></div>
+</section>
+<section><h2>3. Write the discharge draft</h2>
+<p id="case-prescription"></p>
+<button id="write-practice" type="button">Write course from the case notes</button>
+<label>Course in hospital <textarea id="practice-course"></textarea></label>
+<button id="draft-word" type="button">Download Word draft</button>
+</section>
+<section><h2>4. Finalise the practice case</h2>
+<div class="review-list">
+<label><input type="checkbox" value="chart"> I checked the diagnosis, procedure, and course against the fictional chart.</label>
+<label><input type="checkbox" value="prescription"> I checked the simulated SR prescription and follow-up.</label>
+<label><input type="checkbox" value="layout"> I reviewed both sides of the Word draft in Print Preview.</label>
+<label><input type="checkbox" value="signoff"> I completed the simulated SR and consultant review.</label>
+</div>
+<p id="final-progress" role="status"></p>
+<button id="final-word" type="button" disabled>Finalise and download practice copy</button>
+</section>
+</main></body></html>
