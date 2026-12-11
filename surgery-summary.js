@@ -1,4 +1,5 @@
 import {masterParts, panels} from "./surgery-master.js";
+import {readPdf} from "./lab-pdf.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -38,10 +39,33 @@ function escapeXml(value) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"")
     .replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"})[c]);
 }
-export function fillMaster(values) {
-  const content = masterParts["word/document.xml"].replace(/\{\{([a-zA-Z0-9]+)\}\}/g, (_,key) =>
+function replaceFields(content, values) {
+  return content.replace(/\{\{([a-zA-Z0-9]+)\}\}/g, (_,key) =>
     String(values[key] ?? "").split(/\r?\n/).map(escapeXml).join('</w:t><w:br/><w:t xml:space="preserve">'));
-  return zip({...masterParts,"word/document.xml":content});
+}
+function wordDate(iso) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.split("-").reverse().join("/") : "";
+}
+export function fillMaster(values, series = []) {
+  const master = masterParts["word/document.xml"];
+  let content = master.replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, row => {
+    const panel = row.match(/\{\{(CBC|RFT|LFT)0\}\}/)?.[1];
+    if (!panel) return row;
+    const groups = series.filter(group => group.panel === panel)
+      .sort((a,b) => (a.date + a.time).localeCompare(b.date + b.time));
+    if (!groups.length) return row;
+    return groups.map(group => {
+      const fields = {[panel + "0"]:[wordDate(group.date),group.time].filter(Boolean).join(" ")};
+      for (const [index,result] of Object.entries(group.values)) fields[panel + index] = result;
+      return replaceFields(row,fields);
+    }).join("");
+  });
+  if (values.otherLabs?.trim()) {
+    const end = content.lastIndexOf("</w:tbl>") + "</w:tbl>".length;
+    const extra = replaceFields('<w:p><w:r><w:t xml:space="preserve">Other investigations: {{otherLabs}}</w:t></w:r></w:p>',values);
+    content = content.slice(0,end) + extra + content.slice(end);
+  }
+  return zip({...masterParts,"word/document.xml":replaceFields(content,values)});
 }
 const sections = [
   ["Patient details", [["name","Patient name"],["uhid","UHID"],["ip","IP number"],["ward","Ward"],["age","Age"],["sex","Sex"],["unit","Surgery unit"],["admit","Admission date","date"],["discharge","Discharge date","date"]]],
@@ -75,6 +99,7 @@ function setup() {
   for (const [panel,columns] of Object.entries(panels)) {
     block(target,panel,columns.map((name,index)=>[panel+index,name,name==="Date" ? "date" : "text"]));
   }
+  block(target,"Additional investigations",[["otherLabs","Other verified results, with date and units","long"]]);
   block(target,...sections[2]);
   const draftKey = "surgery-summary-draft-v1";
   let draft = {};
@@ -83,19 +108,155 @@ function setup() {
   sessionStorage.removeItem("surgery-summary-uhid");
   if (selected && draft.uhid !== selected) draft = {uhid:selected};
   for (const [key,value] of Object.entries(draft)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
+  const series = Array.isArray(draft.labSeries) ? draft.labSeries : [];
+  const summary = document.getElementById("confirmed-labs");
+  const candidates = document.getElementById("report-review");
+  const reportStatus = document.getElementById("report-status");
+  const pdfInput = document.getElementById("lab-pdfs");
+  const sourceUrls = [];
+  let importedFor = series.length ? draft.uhid || draft.ip : "";
+  const key = value => String(value || "").trim().toUpperCase().replace(/\s+/g,"");
+  const ipKey = value => key(value).replace(/^IP(?=\d)/,"");
+  const currentPatient = () => {
+    const fields = form.elements;
+    return key(fields.namedItem("uhid").value) || key(fields.namedItem("ip").value);
+  };
+  const make = (tag,value) => {
+    const element = document.createElement(tag);
+    if (value !== undefined) element.textContent = value;
+    return element;
+  };
+  function renderSeries() {
+    summary.replaceChildren();
+    for (const group of [...series].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))) {
+      const row = make("article");
+      const details = Object.entries(group.values).map(([index,result])=>panels[group.panel][index] + " " + result);
+      row.append(make("strong",group.panel + " - " + wordDate(group.date) + (group.time ? " " + group.time : "")),make("p",details.join(", ")));
+      const remove = make("button","Remove confirmed row");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.onclick = () => {series.splice(series.indexOf(group),1); renderSeries();};
+      row.append(remove);
+      summary.append(row);
+    }
+    if (!series.length) summary.append(make("p","No imported or additional rows confirmed."));
+  }
+  function reviewRow(group, report, parent) {
+    const card = make("div");
+    card.className = "lab-review-row";
+    const grid = make("div");
+    grid.className = "fields";
+    const dateField = field("review-date", "Collection date", "date");
+    const timeField = field("review-time", "Collection time (optional)", "time");
+    const dateInput = dateField.querySelector("input");
+    const timeInput = timeField.querySelector("input");
+    dateInput.value = group.date;
+    timeInput.value = group.time || "";
+    for (const input of [dateInput,timeInput]) {input.removeAttribute("name"); input.removeAttribute("required");}
+    grid.append(dateField,timeField);
+    const labInputs = panels[group.panel].slice(1).map((name,index) => {
+      const item = field("review-value",name,"text");
+      const input = item.querySelector("input");
+      input.removeAttribute("name");
+      input.value = group.values[index+1] || "";
+      grid.append(item);
+      return input;
+    });
+    const confirmLabel = make("label","I checked the patient, collection date, results, and units against the source.");
+    const confirmBox = make("input");
+    confirmBox.type = "checkbox";
+    confirmLabel.prepend(confirmBox);
+    const add = make("button","Add confirmed " + group.panel + " row");
+    add.type = "button";
+    add.onclick = () => {
+      const patient = currentPatient();
+      const fields = form.elements;
+      const values = Object.fromEntries(labInputs.map((input,index)=>[index+1,input.value.trim()]).filter(([,value])=>value));
+      if (!patient) return reportStatus.textContent = "Enter the draft UHID or IP number first.";
+      if (importedFor && key(importedFor) !== patient && series.length) {
+        return reportStatus.textContent = "Confirmed results belong to another identifier. Remove those rows before switching patients.";
+      }
+      if ((report.uhid && key(fields.namedItem("uhid").value) && key(report.uhid) !== key(fields.namedItem("uhid").value)) ||
+          (report.ip && key(fields.namedItem("ip").value) && ipKey(report.ip) !== ipKey(fields.namedItem("ip").value))) {
+        return reportStatus.textContent = "Report and draft identifiers differ. Check the source before continuing.";
+      }
+      if (!confirmBox.checked || !dateInput.value || !Object.keys(values).length) {
+        return reportStatus.textContent = "Add a collection date and at least one result, then confirm you checked the source.";
+      }
+      importedFor = patient;
+      series.push({panel:group.panel,date:dateInput.value,time:timeInput.value,values});
+      card.remove();
+      reportStatus.textContent = "Confirmed " + group.panel + " row added to the Word draft.";
+      renderSeries();
+    };
+    card.append(make("h3",group.panel),grid,confirmLabel,add);
+    parent.append(card);
+  }
+  document.getElementById("add-lab-row").onclick = () => {
+    const panel = document.getElementById("lab-panel").value;
+    reviewRow({panel,date:"",time:"",values:{}},{},candidates);
+  };
+  document.getElementById("import-labs").onclick = async event => {
+    const files = [...pdfInput.files];
+    if (!files.length) return reportStatus.textContent = "Select one or more lab PDFs.";
+    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    try {
+      for (const file of files) {
+        const reportCard = make("article");
+        const link = make("a","Open original PDF");
+        link.href = URL.createObjectURL(file);
+        sourceUrls.push(link.href);
+        link.target = "_blank";
+        link.rel = "noopener";
+        reportCard.append(make("h3",file.name),link);
+        candidates.append(reportCard);
+        try {
+          const report = await readPdf(file);
+          reportCard.append(make("p",[report.uhid && "Report UHID " + report.uhid,report.ip && "Report IP " + report.ip].filter(Boolean).join(" / ") || "Verify encounter identity from the original report."));
+          if (report.ambiguous) reportCard.append(make("p","Conflicting rows were omitted. Check the PDF and add the correct values manually."));
+          if (!report.rows.length) reportCard.append(make("p","No supported selectable-text rows found. Use the PDF and add results manually."));
+          for (const row of report.rows) reviewRow(row,report,reportCard);
+        } catch { reportCard.append(make("p","Could not extract this PDF. Use the original and add results manually.")); }
+      }
+      reportStatus.textContent = "Review each report and add only the confirmed rows.";
+      pdfInput.value = "";
+    } finally { button.disabled = false; }
+  };
+  window.addEventListener("pagehide",()=>sourceUrls.forEach(url=>URL.revokeObjectURL(url)));
+  renderSeries();
   document.getElementById("save-summary").onclick = () => {
     try {
-      localStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(new FormData(form))));
+      if (series.length && currentPatient() !== key(importedFor)) {
+        messages.textContent = "The patient identifier changed. Check the confirmed lab rows before saving.";
+        return;
+      }
+      localStorage.setItem(draftKey,JSON.stringify({...Object.fromEntries(new FormData(form)),labSeries:series}));
       messages.textContent = "Draft saved in this browser.";
     } catch { messages.textContent = "Could not save the draft in this browser."; }
   };
   form.onsubmit = event => {
     event.preventDefault();
+    if (series.length && currentPatient() !== key(importedFor)) {
+      messages.textContent = "The patient identifier changed. Check the confirmed lab rows before exporting.";
+      return;
+    }
     const data = Object.fromEntries(new FormData(form));
+    const manual = [];
+    for (const [panel,columns] of Object.entries(panels)) {
+      const values = Object.fromEntries(columns.slice(1).map((_,index)=>[index+1,data[panel+(index+1)].trim()]).filter(([,result])=>result));
+      if (!Object.keys(values).length) continue;
+      const date = data[panel + "0"];
+      if (!date) {
+        messages.textContent = "Enter a collection date for the manual " + panel + " row.";
+        return;
+      }
+      manual.push({panel,date,time:"",values});
+    }
     for (const name of ["admit","discharge","CBC0","RFT0","LFT0"]) {
       if (data[name]) data[name] = data[name].split("-").reverse().join("/");
     }
-    const url = URL.createObjectURL(fillMaster(data));
+    const url = URL.createObjectURL(fillMaster(data,[...series,...manual]));
     const link = document.createElement("a");
     link.href = url;
     link.download = "surgery-discharge-draft.docx";
