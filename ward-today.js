@@ -137,6 +137,10 @@ function render() {
       renderTasks();
       byId("items").scrollIntoView({block:"start"});
     }, true);
+    button(row, "Discharge draft", () => {
+      sessionStorage.setItem("surgery-summary-uhid", patient.id);
+      window.location.href = "./surgery-summary.html";
+    }, true);
     button(row, "Archive patient", () => {
       if (!confirm("Remove this patient from the active ward list? Their tasks stay available.")) return;
       patient.active = false;
