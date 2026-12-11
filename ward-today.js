@@ -323,5 +323,43 @@ byId("today-unchecked").onclick = () => {
   render();
   byId("ward").scrollIntoView({block:"start"});
 };
+const exportBtn = byId("export-board");
+const importInput = byId("import-board");
+if (!demoMode && exportBtn && importInput) {
+  const deviceStatus = byId("device-status");
+  exportBtn.onclick = () => {
+    const payload = {version:1, exportedAt:new Date().toISOString(), patients:state.patients, tasks:state.tasks};
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const link = make("a");
+    link.href = url;
+    link.download = "surgery-board-backup-" + day() + ".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    if (deviceStatus) deviceStatus.textContent = "Board backup downloaded (" + state.patients.length + " patient(s), " + state.tasks.length + " task(s)). Photos and PIN are not included.";
+  };
+  importInput.onchange = async () => {
+    const file = importInput.files[0];
+    importInput.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      if (deviceStatus) deviceStatus.textContent = "Backup file is too large (max 2 MB).";
+      return;
+    }
+    try {
+      const restored = globalThis.DischargeFlow.validateBoardBackup(JSON.parse(await file.text()));
+      if (!confirm("Replace the current personal board with this backup (" + restored.patients.length + " patient(s), " + restored.tasks.length + " task(s))?")) return;
+      state.patients = restored.patients;
+      state.tasks = restored.tasks;
+      migrateTasks();
+      save();
+      if (deviceStatus) deviceStatus.textContent = "Board restored: " + state.patients.length + " patient(s), " + state.tasks.length + " task(s).";
+    } catch (err) {
+      if (deviceStatus) deviceStatus.textContent = err?.message || "Could not restore that backup file.";
+    }
+  };
+}
 render();
 if (!demoMode && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.warn);

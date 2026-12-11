@@ -34,3 +34,17 @@ test("stages match the final stages in firestore.rules", async () => {
   const expected = Object.fromEntries(Object.entries(globalThis.WARD_STAGES).map(([kind, list]) => [kind, list.length - 1]));
   assert.deepEqual(finals, expected);
 });
+test("validateBoardBackup sanitises valid backups and rejects malformed files", () => {
+  assert.throws(() => flow.validateBoardBackup({}), /valid Surgery Ward Board/);
+  const cleaned = flow.validateBoardBackup({
+    patients:[{id:" demo-01 ", active:true, checked:"2026-10-01"}, {id:"bad/id", active:true}],
+    tasks:[
+      {patient:"demo-01", kind:"Discharge", stage:5, verified:true, times:{"0":at(8), "5":at(10), bad:"x"}},
+      {patient:"demo-01", kind:"UnknownKind", stage:0}
+    ]
+  });
+  assert.deepEqual(cleaned.patients, [{id:"DEMO-01", active:true, checked:"2026-10-01"}]);
+  assert.equal(cleaned.tasks.length, 1);
+  assert.equal(cleaned.tasks[0].verified, false);
+  assert.deepEqual(cleaned.tasks[0].times, {"0":at(8), "5":at(10)});
+});

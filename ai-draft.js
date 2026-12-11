@@ -117,24 +117,27 @@ const toBase64 = blob => new Promise((resolve, reject) => {
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(blob);
 });
-// Downscale to 1800 px and black out the top 12% (the name strip) before a photo leaves the phone.
-async function preparePhoto(file) {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const context = canvas.getContext("2d");
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+// Downscale to 1800 px and black out the top strip (configurable 0-40%, default 15%) before a photo leaves the phone.
+export function clampBlackout(percent) {
+  const value = Number(percent);
+  if (!Number.isFinite(value)) return 15;
+  return Math.min(40, Math.max(0, Math.round(value)));
+}
+async function renderPhoto(bitmap, blackoutPercent = 15) {
+  const pct = clampBlackout(blackoutPercent);
+  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if (pct > 0) {
     context.fillStyle = "#000";
-    context.fillRect(0, 0, canvas.width, Math.round(canvas.height * 0.12));
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    if (!blob) throw new Error("Could not prepare that photo.");
-    return {blob, url:URL.createObjectURL(blob)};
-  } finally {
-    bitmap.close();
+    context.fillRect(0, 0, canvas.width, Math.round(canvas.height * (pct / 100)));
   }
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new Error("Could not prepare that photo.");
+  return {blob, url:URL.createObjectURL(blob)};
 }
 
 const wardCodeKey = "surgery-ai-ward-code";
@@ -155,7 +158,7 @@ export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
   };
   if (freeTier) {
     const warning = make("p", "Test mode: the AI service uses a free Gemini key, so Google may keep what is sent. Use fictional patients only.");
-    warning.style.cssText = "background:#fff1e6;border-left:4px solid #c2410c;padding:.5rem;font-weight:600";
+    warning.className = "ai-free-tier-warn";
     status.before(warning);
   }
   if (!proxyUrl) {
@@ -247,22 +250,51 @@ export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
 
   // Photos: lab report -> candidate lab rows; drug chart / order sheet -> treatment draft.
   const photoInput = get("ai-photo");
+  const blackoutInput = get("ai-photo-blackout");
+  const blackoutValue = get("ai-photo-blackout-value");
   const preview = get("ai-photo-preview");
-  let prepared;
-  window.addEventListener("pagehide", () => { if (prepared) URL.revokeObjectURL(prepared.url); });
-  photoInput.onchange = async () => {
+  let prepared, currentBitmap;
+  let renderSeq = 0;
+  function releasePhoto() {
     if (prepared) URL.revokeObjectURL(prepared.url);
     prepared = undefined;
+    if (currentBitmap) currentBitmap.close();
+    currentBitmap = undefined;
+  }
+  window.addEventListener("pagehide", releasePhoto);
+  async function redrawPreview() {
+    const pct = clampBlackout(blackoutInput ? blackoutInput.value : 15);
+    if (blackoutValue) blackoutValue.textContent = pct + "%";
+    if (!currentBitmap) return;
+    const seq = ++renderSeq;
+    const next = await renderPhoto(currentBitmap, pct);
+    if (seq !== renderSeq) { URL.revokeObjectURL(next.url); return; }
+    if (prepared) URL.revokeObjectURL(prepared.url);
+    prepared = next;
     preview.replaceChildren();
+    const img = make("img");
+    img.src = prepared.url;
+    img.alt = "Photo as it will be sent, with the top " + pct + "% blacked out";
+    img.style.cssText = "max-width:100%;max-height:260px;display:block";
+    preview.append(img, make("p", "This is what will be sent (top " + pct + "% blacked out). Adjust the slider if any name, UHID or phone number is still visible."));
+  }
+  if (blackoutInput) {
+    blackoutInput.oninput = () => {
+      const checked = get("ai-photo-checked");
+      if (checked) checked.checked = false;
+      redrawPreview().catch(() => { status.textContent = "Could not update the photo preview."; });
+    };
+  }
+  photoInput.onchange = async () => {
+    releasePhoto();
+    preview.replaceChildren();
+    const checked = get("ai-photo-checked");
+    if (checked) checked.checked = false;
     const file = photoInput.files[0];
     if (!file) return;
     try {
-      prepared = await preparePhoto(file);
-      const img = make("img");
-      img.src = prepared.url;
-      img.alt = "Photo as it will be sent, with the top strip blacked out";
-      img.style.cssText = "max-width:100%;max-height:260px;display:block";
-      preview.append(img, make("p", "This is what will be sent. Make sure no name, UHID or phone number is visible."));
+      currentBitmap = await createImageBitmap(file);
+      await redrawPreview();
     } catch { status.textContent = "Could not read that photo."; }
   };
   get("ai-read-photo").onclick = event => run(event.currentTarget, async () => {
