@@ -8,7 +8,19 @@
 <link rel="stylesheet" href="./style.css">
 <script defer src="./ward-today.js"></script>
 <header><h1>Surgery Ward Board</h1><p>Personal board - saved in this browser</p><a href="./team.html" style="color:white">Team board</a> <a href="./demo.html" style="color:white">Try the demo</a></header>
+<script defer src="./daily-orders.js"></script>
 <main>
+<section aria-labelledby="orders-heading">
+<h2 id="orders-heading">Daily order-sheet photos</h2>
+<form id="orders-form">
+<label>Order date <input id="orders-date" type="date" required></label>
+<label>Take a picture or select photos <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple required></label>
+<button>Save photos</button>
+</form>
+<p id="orders-status" role="status"></p>
+<p>Stored in this browser. Use fictional or de-identified sheets in the pilot.</p>
+<div id="orders-list"></div>
+</section>
 <section>
 <h2>Today</h2>
 <p id="morning"></p>
