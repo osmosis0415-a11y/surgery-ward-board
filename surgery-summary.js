@@ -5,6 +5,7 @@ import {checkBeforePrinting, estimatePrintFit} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
 import {chipsForSpecialty, medOptions, formatMedLine, appendLine} from "./surgery-chips.js";
+import {buildPreviewHtml} from "./print-preview.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -295,6 +296,13 @@ function setup() {
   let draft = requested ? readJson(draftPrefix + requested) : legacy;
   if (requested && !patientKey(draft) && patientKey(legacy) === requested) draft = legacy;
   if (selected && !patientKey(draft)) draft = {uhid:selected};
+  if (globalThis.UnitConfig) {
+    globalThis.UnitConfig.applyUnitFromHash();
+    const defaults = globalThis.UnitConfig.loadUnit();
+    for (const [k, v] of Object.entries(defaults)) {
+      if (k !== "specialty" && !String(draft[k] || "").trim()) draft[k] = v;
+    }
+  }
   openedKey = patientKey(draft);
   for (const [key,value] of Object.entries(draft)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
   const series = Array.isArray(draft.labSeries) ? draft.labSeries : [];
@@ -601,10 +609,34 @@ function setup() {
   }
   const precheckSheet = document.getElementById("precheck-sheet");
   const closePrecheck = document.getElementById("close-precheck");
+  const previewSheet = document.getElementById("preview-sheet");
+  const closePreview = document.getElementById("close-preview");
+  const printPreviewBtn = document.getElementById("print-preview-btn");
   if (closePrecheck && precheckSheet) {
     closePrecheck.onclick = () => { precheckSheet.hidden = true; };
     precheckSheet.onclick = event => { if (event.target === precheckSheet) precheckSheet.hidden = true; };
-    window.addEventListener("keydown", event => { if (event.key === "Escape" && !precheckSheet.hidden) precheckSheet.hidden = true; });
+  }
+  if (closePreview && previewSheet) {
+    closePreview.onclick = () => { previewSheet.hidden = true; };
+    previewSheet.onclick = event => { if (event.target === previewSheet) previewSheet.hidden = true; };
+  }
+  if (printPreviewBtn) printPreviewBtn.onclick = () => window.print();
+  window.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (precheckSheet && !precheckSheet.hidden) precheckSheet.hidden = true;
+    if (previewSheet && !previewSheet.hidden) previewSheet.hidden = true;
+  });
+  const previewBtn = document.getElementById("preview-summary");
+  if (previewBtn && previewSheet) {
+    previewBtn.onclick = () => {
+      const data = Object.fromEntries(new FormData(form));
+      const manual = manualRows(data);
+      const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
+      const body = document.getElementById("preview-body");
+      if (body) body.innerHTML = buildPreviewHtml(data, rows, panels);
+      previewSheet.hidden = false;
+      closePreview?.focus();
+    };
   }
   document.getElementById("precheck").onclick = () => {
     const data = Object.fromEntries(new FormData(form));

@@ -78,33 +78,7 @@ if (!state.demoCleanupDone) {
 }
 function save() {
   if (!persist()) byId("progress").textContent = "Could not save changes in this browser.";
-  const specialtySelect = byId("specialty-select");
-if (specialtySelect && globalThis.WARD_SPECIALTIES) {
-  for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySelect.add(new Option(p.label, p.id));
-  specialtySelect.value = globalThis.WARD_SPECIALTIES.currentId();
-  specialtySelect.onchange = () => {
-    globalThis.WARD_SPECIALTIES.setCurrentId(specialtySelect.value);
-    render();
-    showToast("Specialty set to " + globalThis.WARD_SPECIALTIES.get(specialtySelect.value).label + ".");
-  };
-}
-const exportTatBtn = byId("export-tat-csv");
-if (exportTatBtn) {
-  exportTatBtn.onclick = () => {
-    const csv = globalThis.DischargeFlow.analyticsCsv(state.tasks, 30);
-    const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const link = make("a");
-    link.href = url;
-    link.download = "unit-discharge-tat-" + day() + ".csv";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    showToast("De-identified 30-day TAT CSV exported.");
-  };
-}
-render();
+  render();
 }
 function button(parent, label, action, secondary = false) {
   const btn = make("button", label);
@@ -467,33 +441,7 @@ byId("today-unchecked").onclick = () => {
   showTab("ward");
   byId("unchecked").checked = true;
   byId("search").value = "";
-  const specialtySelect = byId("specialty-select");
-if (specialtySelect && globalThis.WARD_SPECIALTIES) {
-  for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySelect.add(new Option(p.label, p.id));
-  specialtySelect.value = globalThis.WARD_SPECIALTIES.currentId();
-  specialtySelect.onchange = () => {
-    globalThis.WARD_SPECIALTIES.setCurrentId(specialtySelect.value);
-    render();
-    showToast("Specialty set to " + globalThis.WARD_SPECIALTIES.get(specialtySelect.value).label + ".");
-  };
-}
-const exportTatBtn = byId("export-tat-csv");
-if (exportTatBtn) {
-  exportTatBtn.onclick = () => {
-    const csv = globalThis.DischargeFlow.analyticsCsv(state.tasks, 30);
-    const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const link = make("a");
-    link.href = url;
-    link.download = "unit-discharge-tat-" + day() + ".csv";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    showToast("De-identified 30-day TAT CSV exported.");
-  };
-}
-render();
+  render();
   byId("ward").scrollIntoView({block:"start"});
 };
 const exportBtn = byId("export-board");
@@ -536,6 +484,7 @@ if (exportBtn && importInput) {
     }
   };
 }
+const importedUnit = globalThis.UnitConfig ? globalThis.UnitConfig.applyUnitFromHash() : null;
 const specialtySelect = byId("specialty-select");
 if (specialtySelect && globalThis.WARD_SPECIALTIES) {
   for (const p of globalThis.WARD_SPECIALTIES.list()) specialtySelect.add(new Option(p.label, p.id));
@@ -545,6 +494,39 @@ if (specialtySelect && globalThis.WARD_SPECIALTIES) {
     render();
     showToast("Specialty set to " + globalThis.WARD_SPECIALTIES.get(specialtySelect.value).label + ".");
   };
+}
+const unitForm = byId("unit-defaults-form");
+const copyUnitBtn = byId("copy-unit-link");
+if (unitForm && globalThis.UnitConfig) {
+  const savedUnit = globalThis.UnitConfig.loadUnit();
+  for (const [k, v] of Object.entries(savedUnit)) {
+    if (unitForm.elements.namedItem(k)) unitForm.elements.namedItem(k).value = v;
+  }
+  unitForm.onsubmit = event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(unitForm));
+    values.specialty = globalThis.WARD_SPECIALTIES ? globalThis.WARD_SPECIALTIES.currentId() : "surgery";
+    globalThis.UnitConfig.saveUnit(values);
+    showToast("Unit defaults saved — new discharge summaries will auto-fill.");
+  };
+  if (copyUnitBtn) {
+    copyUnitBtn.onclick = async () => {
+      const values = Object.fromEntries(new FormData(unitForm));
+      values.specialty = globalThis.WARD_SPECIALTIES ? globalThis.WARD_SPECIALTIES.currentId() : "surgery";
+      globalThis.UnitConfig.saveUnit(values);
+      const url = globalThis.UnitConfig.encodeUnitLink(values, location.origin + location.pathname);
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Unit setup link copied! Share it in your unit WhatsApp group.");
+      } catch {
+        const st = byId("device-status");
+        if (st) st.textContent = "Share this setup link: " + url;
+      }
+    };
+  }
+}
+if (importedUnit) {
+  showToast("Unit configured: " + (importedUnit.unit || "Hospital defaults applied") + ".");
 }
 const exportTatBtn = byId("export-tat-csv");
 if (exportTatBtn) {
