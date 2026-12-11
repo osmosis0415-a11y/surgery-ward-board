@@ -1,3 +1,4 @@
+import {bindSummaryWriter} from "./summary-writer.js";
 import {masterParts, panels} from "./surgery-master.js";
 import {readPdf} from "./lab-pdf.js?v=layout-fix";
 
@@ -295,6 +296,7 @@ function setup() {
   window.addEventListener("pagehide",()=>sourceUrls.forEach(url=>URL.revokeObjectURL(url)));
   renderSeries();
   renderPrep();
+  bindSummaryWriter(form);
   document.getElementById("save-summary").onclick = () => {
     try {
       if (series.length && currentPatient() !== key(importedFor)) {
