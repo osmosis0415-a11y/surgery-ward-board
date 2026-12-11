@@ -10,14 +10,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="./style.css?v=8">
+<link rel="stylesheet" href="./style.css?v=9">
 <script src="./theme.js"></script>
 <script src="./device-lock.js"></script>
 <script defer src="./stages.js"></script>
 <script defer src="./specialties.js"></script>
 <script defer src="./unit-config.js"></script>
 <script defer src="./discharge-flow.js"></script>
-<script defer src="./ward-today.js?v=7"></script>
+<script defer src="./ward-today.js?v=8"></script>
 <script defer src="./daily-orders.js?v=auto-date"></script>
 <header>
   <div class="header-bar">
@@ -63,6 +63,7 @@
 
     <section>
       <h2>Today's shift queues</h2>
+      <div id="shift-banner" class="shift-banner" hidden></div>
       <p id="morning" class="note"></p>
       <div class="queue-grid">
         <button id="today-unchecked" type="button">Unchecked UHIDs</button>

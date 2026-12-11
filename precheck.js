@@ -68,6 +68,46 @@ function mentioned(words, text) {
     : lower.includes(word));
 }
 
+export function findAbnormalLabs(series = []) {
+  const out = [];
+  const sorted = [...series].sort((a, b) => String((a.date || "") + (a.time || "")).localeCompare(String((b.date || "") + (b.time || ""))));
+  for (const row of sorted) {
+    for (const [index, raw] of Object.entries(row.values || {})) {
+      const range = ranges[row.panel]?.[index];
+      let value = number(raw);
+      if (!range || value === null) continue;
+      if (range.scale && /lakh/i.test(raw)) value = value * 100;
+      else if (range.scale && value >= range.scale) value = value / range.scale;
+      if (value >= range.low && value <= range.high) continue;
+      out.push({
+        panel: row.panel,
+        date: row.date || "",
+        time: row.time || "",
+        index: String(index),
+        name: range.name,
+        raw: String(raw).trim(),
+        direction: value < range.low ? "low" : "high",
+        low: range.low,
+        high: range.high
+      });
+    }
+  }
+  return out;
+}
+
+export function formatAbnormalLabSummary(series = []) {
+  const abnormals = findAbnormalLabs(series);
+  if (!abnormals.length) return "";
+  const byDate = new Map();
+  for (const item of abnormals) {
+    const label = item.date ? display(item.date) : "Undated";
+    if (!byDate.has(label)) byDate.set(label, []);
+    byDate.get(label).push(item.name + " " + item.raw + " (" + item.direction + ")");
+  }
+  const parts = [...byDate.entries()].map(([date, list]) => date + ": " + list.join(", "));
+  return "Abnormal labs — " + parts.join("; ") + ".";
+}
+
 const narrativeFields = [
   "diagnosis","complaints","history","past","personal","family","exam",
   "treatment","course","medicines","advice","followUp","otherLabs"
