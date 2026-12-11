@@ -8,7 +8,9 @@ import {parseStructuredNotes} from "../summary-writer.js";
 import {buildPreviewHtml} from "../print-preview.js";
 import {panels} from "../surgery-master.js";
 import {matchSlashMacros, nextPlaceholderRange, commonDrugs, medOptions} from "../surgery-chips.js";
-import {findAbnormalLabs, formatAbnormalLabSummary} from "../precheck.js";
+import {findAbnormalLabs, formatAbnormalLabSummary, checkBeforePrinting} from "../precheck.js";
+import {parseReport} from "../lab-pdf.js";
+import {allPanels, formatExtraSeriesForWord, imagingMicroChips} from "../investigations.js";
 
 test("parseStructuredNotes splits dictated clinical headings locally with zero cloud calls", () => {
   const raw = "Diagnosis: Right inguinal hernia. Complaints: Intermittent right groin swelling for 6 months. Course: Open Lichtenstein mesh repair done on 03/10/2026; uneventful postoperative recovery. Advice: Keep wound clean and dry. Follow-up: Surgery OPD on 14/10/2026.";
@@ -107,4 +109,59 @@ test("Elation-style findAbnormalLabs and formatAbnormalLabSummary flag & format 
   assert.equal(abn[0].direction, "high");
   const summary = formatAbnormalLabSummary(series);
   assert.match(summary, /^Abnormal labs — 08\/12\/2026: WBC 14200 \(high\), Hb 9\.8 \(low\), Potassium 3\.1 \(low\); 11\/12\/2026: Hb 10\.4 \(low\)\.$/);
+});
+
+test("lab-pdf parses all extended panels: COAG, SUGAR, INFLAM, THYROID, ABG, SEROLOGY, and URINE", () => {
+  const reportText = [
+    "UHID: DEMO-ALL1",
+    "Collected on: 10/12/2026 / 07:45",
+    "*Prothrombin Time - (CITRATE PLASMA) 18.4 sec",
+    "*INR - (CITRATE PLASMA) 1.65",
+    "*Random Blood Sugar - (FLUORIDE PLASMA) 246 mg/dL",
+    "*HbA1c - (EDTA BLOOD) 8.4 %",
+    "*Serum Amylase - (SERUM) 640 U/L",
+    "*CRP - (SERUM) 92 mg/L",
+    "*TSH - (SERUM) 6.8 uIU/mL",
+    "*pH - (ARTERIAL BLOOD) 7.28",
+    "*HCO3 - (ARTERIAL BLOOD) 16 mEq/L",
+    "*HIV 1 & 2 - (SERUM) Non-Reactive",
+    "*HBsAg - (SERUM) Reactive",
+    "*Urine Ketones - (URINE) 3+"
+  ].join("\n");
+  const parsed = parseReport(reportText);
+  assert.equal(parsed.reason, "");
+  assert.equal(parsed.ambiguous, 0);
+  const byPanel = Object.fromEntries(parsed.rows.map(r => [r.panel, r]));
+  assert.equal(byPanel.COAG.values[1], "18.4 sec");
+  assert.equal(byPanel.COAG.values[2], "1.65");
+  assert.equal(byPanel.SUGAR.values[1], "246 mg/dL");
+  assert.equal(byPanel.SUGAR.values[4], "8.4 %");
+  assert.equal(byPanel.INFLAM.values[1], "640 U/L");
+  assert.equal(byPanel.INFLAM.values[3], "92 mg/L");
+  assert.equal(byPanel.THYROID.values[1], "6.8 uIU/mL");
+  assert.equal(byPanel.ABG.values[1], "7.28");
+  assert.equal(byPanel.ABG.values[4], "16 mEq/L");
+  assert.equal(byPanel.SEROLOGY.values[1], "Non-Reactive");
+  assert.equal(byPanel.SEROLOGY.values[2], "Reactive");
+  assert.equal(byPanel.URINE.values[3], "3+");
+
+  // Verify abnormal flagging (Reactive HBsAg flagged, Non-Reactive HIV NOT flagged!)
+  const abn = findAbnormalLabs(parsed.rows);
+  assert.ok(abn.some(a => a.name === "INR" && a.direction === "high"));
+  assert.ok(abn.some(a => a.name === "Amylase" && a.direction === "high"));
+  assert.ok(abn.some(a => a.name === "pH" && a.direction === "low"));
+  assert.ok(abn.some(a => a.name === "HBsAg" && a.direction === "positive"));
+  assert.ok(!abn.some(a => a.name === "HIV I & II"));
+  assert.ok(abn.some(a => a.name === "Urine Ketones" && a.direction === "positive"));
+
+  // Verify Word appendix & A4 Preview rendering for extended panels
+  const wordAppendix = formatExtraSeriesForWord(parsed.rows);
+  assert.match(wordAppendix, /Coagulation Profile.*INR: 1\.65/);
+  assert.match(wordAppendix, /Viral & Infectious Serology.*HBsAg: Reactive/);
+  const html = buildPreviewHtml({name:"Test", uhid:"DEMO-ALL1"}, parsed.rows, allPanels);
+  assert.match(html, /Coagulation Profile/);
+  assert.match(html, /Arterial Blood Gas/);
+  assert.ok(imagingMicroChips.length >= 6);
+  const warnings = checkBeforePrinting({name:"A", uhid:"1", ip:"1", admit:"2026-12-08", discharge:"2026-12-12", diagnosis:"Pancreatitis", complaints:"Pain", treatment:"IVF", course:"Managed conservatively.", medicines:"Tab PCM", advice:"Rest", followUp:"OPD", condition:"Stable", signers:"Dr X"}, parsed.rows);
+  assert.ok(warnings.some(w => w.kind === "lab" && /HBsAg/i.test(w.text)));
 });
