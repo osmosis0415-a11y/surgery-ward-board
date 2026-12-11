@@ -42,3 +42,16 @@ test("drug chart rows become a treatment draft without unsupported doses", () =>
   assert.equal(text, "Inj Ceftriaxone 1 g IV BD x 5 days\nTab Pantoprazole OD");
   assert.equal(unsure, 1);
 });
+test("lab photo date parsing accepts ISO dates and rejects invalid calendar dates", () => {
+  const iso = labRowsFromExtract({collected_on_raw:"2026-10-05", rows:[
+    {test_code:"HB", raw_text:"Hb 12.1 g/dL", value:12.1, unit:"g/dL", legible:true}
+  ]});
+  assert.equal(iso.dated, true);
+  assert.equal(iso.rows[0].date, "2026-10-05");
+
+  const invalid = labRowsFromExtract({collected_on_raw:"31/02/2026", rows:[
+    {test_code:"HB", raw_text:"Hb 12.1 g/dL", value:12.1, unit:"g/dL", legible:true}
+  ]});
+  assert.equal(invalid.dated, false);
+  assert.equal(invalid.rows[0].date, "");
+});

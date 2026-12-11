@@ -86,11 +86,26 @@ export function fillMaster(values, series = []) {
 const draftPrefix = "surgery-summary-patient-v2:";
 const legacyDraftKey = "surgery-summary-draft-v1";
 const cleanId = value => String(value || "").trim().toUpperCase().replace(/\s+/g,"");
-function patientKey(fields) {
-  const uhid = cleanId(fields.uhid);
-  const ip = cleanId(fields.ip);
+const cleanIp = value => cleanId(value).replace(/^(?:IP)+(?=\d)/,"");
+function istDay() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit"
+  }).format(new Date());
+}
+export function patientKey(fields) {
+  const uhid = cleanId(fields?.uhid);
+  const ip = cleanId(fields?.ip);
   if (uhid) return "UHID:" + uhid;
   return ip ? "IP:" + ip : "";
+}
+export function identifiersCompatible(locked, fields) {
+  if (!locked || (!locked.uhid && !locked.ip)) return true;
+  const uhid = cleanId(fields?.uhid);
+  const ip = cleanIp(fields?.ip);
+  if (!uhid && !ip) return false;
+  if (locked.uhid && uhid && locked.uhid !== uhid) return false;
+  if (locked.ip && ip && locked.ip !== ip) return false;
+  return Boolean((locked.uhid && uhid === locked.uhid) || (locked.ip && ip === locked.ip));
 }
 function progressFor(fields, confirmedCount) {
   const demographics = ["name","uhid","ip","admit"].filter(name=>String(fields[name] || "").trim()).length;
@@ -163,12 +178,16 @@ function setup() {
   const reportStatus = document.getElementById("report-status");
   const pdfInput = document.getElementById("lab-pdfs");
   const sourceUrls = [];
-  let importedFor = series.length ? draft.uhid || draft.ip : "";
-  const key = value => String(value || "").trim().toUpperCase().replace(/\s+/g,"");
-  const ipKey = value => key(value).replace(/^(?:IP)+(?=\d)/,"");
+  let importedIds = series.length ? {uhid:cleanId(draft.uhid), ip:cleanIp(draft.ip)} : {uhid:"", ip:""};
+  const key = cleanId;
+  const ipKey = cleanIp;
+  const currentFields = () => ({
+    uhid: form.elements.namedItem("uhid").value,
+    ip: form.elements.namedItem("ip").value
+  });
   const currentPatient = () => {
-    const fields = form.elements;
-    return key(fields.namedItem("uhid").value) || key(fields.namedItem("ip").value);
+    const fields = currentFields();
+    return key(fields.uhid) || key(fields.ip);
   };
   const make = (tag,value) => {
     const element = document.createElement(tag);
@@ -218,7 +237,13 @@ function setup() {
       const remove = make("button","Remove confirmed row");
       remove.type = "button";
       remove.className = "secondary";
-      remove.onclick = () => {series.splice(series.indexOf(group),1); dirty = true; renderSeries(); renderPrep();};
+      remove.onclick = () => {
+        series.splice(series.indexOf(group),1);
+        if (!series.length) importedIds = {uhid:"", ip:""};
+        dirty = true;
+        renderSeries();
+        renderPrep();
+      };
       row.append(remove);
       summary.append(row);
     }
@@ -249,24 +274,38 @@ function setup() {
     const confirmBox = make("input");
     confirmBox.type = "checkbox";
     confirmLabel.prepend(confirmBox);
+    const cardStatus = make("p");
+    cardStatus.setAttribute("role","status");
     const add = make("button","Add confirmed " + group.panel + " row");
     add.type = "button";
+    const fail = message => {
+      cardStatus.textContent = message;
+      reportStatus.textContent = message;
+    };
     add.onclick = () => {
       const patient = currentPatient();
-      const fields = form.elements;
+      const fields = currentFields();
       const values = Object.fromEntries(labInputs.map((input,index)=>[index+1,input.value.trim()]).filter(([,value])=>value));
-      if (!patient) return reportStatus.textContent = "Enter the draft UHID or IP number first.";
-      if (importedFor && key(importedFor) !== patient && series.length) {
-        return reportStatus.textContent = "Confirmed results belong to another identifier. Remove those rows before switching patients.";
+      if (!patient) return fail("Enter the draft UHID or IP number first.");
+      if (series.length && !identifiersCompatible(importedIds, fields)) {
+        return fail("Confirmed results belong to another identifier. Remove those rows before switching patients.");
       }
-      if ((report.uhid && key(fields.namedItem("uhid").value) && key(report.uhid) !== key(fields.namedItem("uhid").value)) ||
-          (report.ip && key(fields.namedItem("ip").value) && ipKey(report.ip) !== ipKey(fields.namedItem("ip").value))) {
-        return reportStatus.textContent = "Report and draft identifiers differ. Check the source before continuing.";
+      if ((report.uhid && key(fields.uhid) && key(report.uhid) !== key(fields.uhid)) ||
+          (report.ip && key(fields.ip) && ipKey(report.ip) !== ipKey(fields.ip))) {
+        return fail("Report and draft identifiers differ. Check the source before continuing.");
       }
       if (!confirmBox.checked || !dateInput.value || !Object.keys(values).length) {
-        return reportStatus.textContent = "Add a collection date and at least one result, then confirm you checked the source.";
+        return fail("Add a collection date and at least one result, then confirm you checked the source.");
       }
-      importedFor = patient;
+      const duplicate = series.some(existing =>
+        existing.panel === group.panel && existing.date === dateInput.value &&
+        (existing.time || "") === (timeInput.value || "") &&
+        JSON.stringify(existing.values) === JSON.stringify(values));
+      if (duplicate) return fail("This exact " + group.panel + " row is already confirmed.");
+      importedIds = {
+        uhid: importedIds.uhid || key(fields.uhid),
+        ip: importedIds.ip || ipKey(fields.ip)
+      };
       series.push({panel:group.panel,date:dateInput.value,time:timeInput.value,values});
       dirty = true;
       card.remove();
@@ -274,7 +313,7 @@ function setup() {
       renderSeries();
       renderPrep();
     };
-    card.append(make("h3",group.panel),grid,confirmLabel,add);
+    card.append(make("h3",group.panel),grid,confirmLabel,cardStatus,add);
     parent.append(card);
   }
   document.getElementById("add-lab-row").onclick = () => {
@@ -299,10 +338,22 @@ function setup() {
         try {
           const report = await readPdf(file);
           reportCard.append(make("p",[report.uhid && "Report UHID " + report.uhid,report.ip && "Report IP " + report.ip].filter(Boolean).join(" / ") || "Verify encounter identity from the original report."));
-          if (report.ambiguous) reportCard.append(make("p","Conflicting rows were omitted. Check the PDF and add the correct values manually."));
-          if (!report.rows.length) reportCard.append(make("p","No supported selectable-text rows found. Use the PDF and add results manually."));
+          if (report.reason === "id-conflict") {
+            reportCard.append(make("p","Multiple patient UHIDs or IP numbers were found in this PDF. Check the original PDF and add rows manually."));
+          } else if (report.reason === "multi-draw") {
+            reportCard.append(make("p","Multiple collection dates or times were found in this PDF. Open the original PDF and add each dated row manually."));
+          } else if (report.reason === "scanned") {
+            reportCard.append(make("p","No selectable text was found (this looks like a scanned or image-only PDF). Open the original PDF and add results manually."));
+          } else if (!report.rows.length) {
+            reportCard.append(make("p","Selectable text was read, but no supported CBC, RFT, or LFT rows matched. Open the original PDF and add results manually."));
+          }
+          if (report.ambiguous && report.rows.length) {
+            reportCard.append(make("p","Conflicting values for the same test were omitted. Check the original PDF and enter the verified value manually."));
+          }
           for (const row of report.rows) reviewRow(row,report,reportCard);
-        } catch { reportCard.append(make("p","Could not extract this PDF. Use the original and add results manually.")); }
+        } catch (err) {
+          reportCard.append(make("p",(err && err.message ? err.message + " " : "") + "Could not extract this PDF. Use the original and add results manually."));
+        }
       }
       reportStatus.textContent = "Review each report and add only the confirmed rows.";
       pdfInput.value = "";
@@ -323,31 +374,37 @@ function setup() {
   }, aiFreeTier);
   document.getElementById("save-summary").onclick = () => {
     try {
-      if (series.length && currentPatient() !== key(importedFor)) {
+      const fields = Object.fromEntries(new FormData(form));
+      if (series.length && !identifiersCompatible(importedIds, fields)) {
         messages.textContent = "The patient identifier changed. Check the confirmed lab rows before saving.";
         return;
       }
-      const fields = Object.fromEntries(new FormData(form));
-      const key = patientKey(fields);
-      if (!key) { messages.textContent = "Enter a UHID or IP number to save this preparation draft."; return; }
-      if (openedKey && openedKey !== key) {
+      const draftKey = patientKey(fields);
+      if (!draftKey) { messages.textContent = "Enter a UHID or IP number to save this preparation draft."; return; }
+      if (openedKey && openedKey !== draftKey) {
         messages.textContent = "The identifier changed. Restore the original identifier or start a new preparation draft.";
         return;
       }
-      localStorage.setItem(draftPrefix + key,JSON.stringify({...fields,labSeries:series}));
-      openedKey = key;
+      localStorage.setItem(draftPrefix + draftKey,JSON.stringify({...fields,labSeries:series}));
+      openedKey = draftKey;
+      if (series.length) {
+        importedIds = {
+          uhid: importedIds.uhid || key(fields.uhid),
+          ip: importedIds.ip || ipKey(fields.ip)
+        };
+      }
       dirty = false;
       renderPrep();
-      messages.textContent = "Preparation saved for " + key.replace(":", " ") + " in this browser.";
+      messages.textContent = "Preparation saved for " + draftKey.replace(":", " ") + " in this browser.";
     } catch { messages.textContent = "Could not save the draft in this browser."; }
   };
   form.onsubmit = event => {
     event.preventDefault();
-    if (series.length && currentPatient() !== key(importedFor)) {
+    const data = Object.fromEntries(new FormData(form));
+    if (series.length && !identifiersCompatible(importedIds, data)) {
       messages.textContent = "The patient identifier changed. Check the confirmed lab rows before exporting.";
       return;
     }
-    const data = Object.fromEntries(new FormData(form));
     if (openedKey && openedKey !== patientKey(data)) {
       messages.textContent = "Restore the original identifier or open a new draft before exporting.";
       return;
@@ -355,7 +412,7 @@ function setup() {
     const manual = manualRows(data);
     if (typeof manual === "string") { messages.textContent = manual; return; }
     const fileId = String(data.uhid || data.ip || "draft").trim().toUpperCase().replace(/[^A-Z0-9-]+/g,"-");
-    const fileName = "discharge-" + fileId + "-" + new Date().toLocaleDateString("en-CA") + ".docx";
+    const fileName = "discharge-" + fileId + "-" + istDay() + ".docx";
     for (const name of ["admit","discharge","CBC0","RFT0","LFT0"]) {
       if (data[name]) data[name] = data[name].split("-").reverse().join("/");
     }
@@ -363,8 +420,10 @@ function setup() {
     const link = document.createElement("a");
     link.href = url;
     link.download = fileName;
+    document.body.append(link);
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url),1000);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),5000);
     messages.textContent = "Word draft downloaded as " + fileName + ". Check both sides in Word Print Preview after review.";
     offerDelete();
   };

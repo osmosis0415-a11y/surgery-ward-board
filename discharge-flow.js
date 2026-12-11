@@ -7,13 +7,16 @@
   function decisionTime(task) {
     return task.times?.[DECISION] || "";
   }
+  const istDay = date => new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit"
+  }).format(date);
   // Open discharges and those whose bed was freed today, oldest decision first.
   function dischargesToday(tasks, now = new Date()) {
-    const today = now.toLocaleDateString("en-CA");
+    const today = istDay(now);
     return tasks
       .filter(task => task.kind === "Discharge" && decisionTime(task))
       .filter(task => task.stage < lastStep() ||
-        new Date(task.times[lastStep()] || 0).toLocaleDateString("en-CA") === today)
+        istDay(new Date(task.times[lastStep()] || 0)) === today)
       .map(task => {
         const done = task.stage === lastStep();
         const end = done ? task.times[lastStep()] : now;

@@ -15,7 +15,7 @@ export const cases = [
     ],
     reports:[
       {day:1, tests:[["Haemoglobin","12.8","g/dL"],["WBC COUNT","7.6","Thousands/cu.mm"],["Platelet","244","Thousands/cu.mm"],["Creatinine","0.9","mg/dL"]]},
-      {day:5, tests:[["Haemoglobin","12.1","g/dL"],["WBC COUNT","8.2","Thousands/cu.mm"]]}
+      {day:5, offsetLayout:true, tests:[["Haemoglobin","12.1","g/dL"],["WBC COUNT","8.2","Thousands/cu.mm"],["RBC COUNT","4.4","mil/cu.mm"]]}
     ],
     course:"The postoperative ward notes document review of the wound and observations, followed by completion of the planned dressing. The SR reviewed the case for discharge on day 7.",
     treatment:"Operative repair and postoperative ward care as recorded in the fictional case file.",
@@ -88,30 +88,54 @@ export function caseDate(item, day) {
 function lineText(text) {
   return String(text).replace(/[\\()]/g,"\\$&");
 }
+const encoder = new TextEncoder();
+const byteLength = text => encoder.encode(text).length;
 export function reportPdf(item, report) {
   const date = caseDate(item,report.day).split("-").reverse().join("-");
-  const lines = [
+  const headerLines = [
     "FICTIONAL SURGERY LAB REPORT - TRAINING ONLY",
     "UHID: " + item.id,
-    "Collected on: " + date + " / 08:30",
-    "",
-    ...report.tests.map(([test,result,unit])=>"*" + test + " - (BLOOD) " + result + " " + unit)
+    "Collected on: " + date + " / 08:30"
   ];
-  const stream = "BT /F1 11 Tf 48 780 Td 18 TL " +
-    lines.map((text,index)=>(index ? "T* " : "") + "(" + lineText(text) + ") Tj").join("\n") + " ET";
+  const ops = [];
+  let y = 780;
+  for (const text of headerLines) {
+    ops.push("BT /F1 11 Tf 1 0 0 1 48 " + y + " Tm (" + lineText(text) + ") Tj ET");
+    y -= 18;
+  }
+  y -= 10;
+  for (const [test, result, unit] of report.tests) {
+    if (report.offsetLayout) {
+      ops.push("BT /F1 11 Tf 1 0 0 1 48 " + y + " Tm (" + lineText("*" + test + " - (BLOOD)") + ") Tj ET");
+      ops.push("BT /F1 11 Tf 1 0 0 1 240 " + (y - 4.5) + " Tm (" + lineText(result) + ") Tj ET");
+      const wrap = unit.match(/^(Thousands\/cu|mil\/cu)(\.mm)$/i);
+      if (wrap) {
+        ops.push("BT /F1 11 Tf 1 0 0 1 300 " + (y - 4.5) + " Tm (" + lineText(wrap[1]) + ") Tj ET");
+        ops.push("BT /F1 11 Tf 1 0 0 1 304 " + (y - 16.5) + " Tm (" + lineText(wrap[2]) + ") Tj ET");
+        y -= 30;
+      } else {
+        ops.push("BT /F1 11 Tf 1 0 0 1 300 " + (y - 4.5) + " Tm (" + lineText(unit) + ") Tj ET");
+        y -= 20;
+      }
+    } else {
+      ops.push("BT /F1 11 Tf 1 0 0 1 48 " + y + " Tm (" + lineText("*" + test + " - (BLOOD) " + result + " " + unit) + ") Tj ET");
+      y -= 18;
+    }
+  }
+  const stream = ops.join("\n");
   const parts = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-    "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream",
+    "<< /Length " + byteLength(stream) + " >>\nstream\n" + stream + "\nendstream",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
   ];
   let pdf = "%PDF-1.4\n";
   const offsets = [0];
-  parts.forEach((part,index) => {offsets.push(pdf.length); pdf += (index+1) + " 0 obj\n" + part + "\nendobj\n";});
-  const xref = pdf.length;
+  parts.forEach((part,index) => {offsets.push(byteLength(pdf)); pdf += (index+1) + " 0 obj\n" + part + "\nendobj\n";});
+  const xref = byteLength(pdf);
   pdf += "xref\n0 " + offsets.length + "\n0000000000 65535 f \n" +
     offsets.slice(1).map(offset=>String(offset).padStart(10,"0") + " 00000 n \n").join("") +
     "trailer\n<< /Size " + offsets.length + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
-  return new Blob([pdf],{type:"application/pdf"});
+  return new Blob([encoder.encode(pdf)],{type:"application/pdf"});
 }
