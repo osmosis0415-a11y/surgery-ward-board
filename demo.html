@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#133444">
+<title>Surgery Ward Board</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./ward-today.js?v=demo"></script>
+<body data-mode="demo">
+<header><h1>Surgery Ward Board Demo</h1><p>Fictional cases only. Changes stay in this browser's separate demo board.</p><a href="./" style="color:white">Back to the personal board</a></header>
+<main>
+<section>
+<h2>Try a shift</h2>
+<ol>
+<li><strong>DEMO-001</strong> - Check the UHID, mark the CBC printed, then file it. There is also a second report ready to file.</li>
+<li><strong>DEMO-002</strong> - Work through PAE, films, fitness, consent, OT materials, and tomorrow's OT list.</li>
+<li><strong>DEMO-003</strong> - Complete a dressing, verify it on evening rounds, and update the discharge draft after SR input.</li>
+</ol>
+<button id="reset-demo" type="button">Reset fictional examples</button>
+</section>
+<section>
+<h2>Today</h2>
+<p id="morning"></p>
+<button id="today-unchecked" type="button">Unchecked UHIDs</button>
+<button id="preparation" type="button">Pre-op pending</button>
+<button id="dressing" type="button">Dressings to verify</button>
+<button id="print" type="button">Ready to print</button>
+<button id="file" type="button">Awaiting filing</button>
+</section>
+<section>
+<h2>Ward list</h2>
+<button id="demo" class="secondary" type="button">Show fictional cases</button>
+<label>Find UHID <input id="search" type="search"></label>
+<label><span><input id="unchecked" type="checkbox"> Show only unchecked UHIDs</span></label>
+<form id="patients"><label>UHIDs <textarea name="ids" placeholder="One UHID per line" required></textarea></label><button>Add to ward</button></form>
+<p id="progress" role="status"></p>
+<div id="ward"></div>
+</section>
+<section>
+<h2>Add a task</h2>
+<form id="task">
+<label>Patient <select name="patient" required></select></label>
+<label>Task <select name="kind" required></select></label>
+<label>Detail <input name="detail" placeholder="Report, dressing or document"></label>
+<label>Assigned to <input name="owner" placeholder="Anyone on shift"></label>
+<label>Due <input name="due" type="datetime-local"></label>
+<button>Add task</button>
+</form>
+</section>
+<section><h2>Pending and completed tasks</h2>
+<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="all">All</option></select></label>
+<label>Filter tasks by UHID <input id="task-patient" type="search"></label>
+<div id="items"></div>
+</section>
+</main>
+</body>
+</html>
