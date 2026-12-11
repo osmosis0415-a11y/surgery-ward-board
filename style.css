@@ -14,3 +14,12 @@ input,select,textarea,button{font:inherit;padding:.5rem;border:1px solid #8ba4ae
 button{background:#075d55;color:#fff;cursor:pointer}
 button.secondary{background:white;color:#133444}
 button:disabled{opacity:.55;cursor:default}
+button.danger{background:#9b1c1c}
+.note{color:#526d79;font-size:.95rem}
+#discharge-list article.late{background:#fff1e6;border-left:4px solid #c2410c;padding-left:.6rem}
+#discharge-list article.late p{color:#9a3412;font-weight:600}
+.app-locked body>*:not(#app-lock){display:none!important}
+#app-lock{position:fixed;inset:0;background:#133444;display:grid;place-items:center;z-index:10}
+#app-lock form{background:white;border-radius:.65rem;padding:1.25rem;display:grid;gap:.8rem;width:min(22rem,90vw)}
+.precheck-list li{margin-bottom:.35rem}
+#precheck-results{max-height:40vh;overflow:auto}

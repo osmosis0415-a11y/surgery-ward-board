@@ -31,11 +31,13 @@ service cloud.firestore {
     }
     function validTask(ward) {
       let task = request.resource.data;
-      let finalStages = {'Investigation':7,'Radiology':2,'Specialty fitness':2,'PAE':2,'Consent':3,'Dressing':1,'OT list':4,'OT material':2,'Discharge summary':3};
-      return task.keys().hasOnly(['patient','kind','detail','owner','due','stage','verified','updatedBy','updatedAt'])
+      // Keep in step with stages.js: the last stage index of each task kind.
+      let finalStages = {'Investigation':7,'Radiology':2,'Specialty fitness':2,'PAE':2,'Consent':3,'Dressing':1,'OT list':4,'OT material':2,'Discharge summary':3,'Discharge':5};
+      return task.keys().hasOnly(['patient','kind','detail','owner','due','stage','verified','stageTimes','updatedBy','updatedAt'])
         && task.patient is string && task.patient.matches('^[A-Z0-9-]{2,32}$')
         && exists(/databases/$(database)/documents/wards/$(ward)/patients/$(task.patient))
-        && task.kind in ['Investigation','Radiology','Specialty fitness','PAE','Consent','Dressing','OT list','OT material','Discharge summary']
+        && task.kind in ['Investigation','Radiology','Specialty fitness','PAE','Consent','Dressing','OT list','OT material','Discharge summary','Discharge']
+        && (!('stageTimes' in task) || (task.stageTimes is map && task.stageTimes.size() <= 6))
         && task.detail is string && task.detail.size() <= 500
         && task.owner is string && task.owner.size() <= 120
         && task.due is string && task.due.size() <= 30
@@ -52,7 +54,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['role','invitedBy','invitedAt'])
           && request.resource.data.invitedBy == userEmail()
           && request.resource.data.invitedAt == request.time
-          && (request.resource.data.role == 'intern' || (pg(ward) && request.resource.data.role == 'pg'));
+          && pg(ward)
+          && request.resource.data.role in ['intern','pg'];
         allow delete: if pg(ward) && email != userEmail();
       }
       match /patients/{uhid} {

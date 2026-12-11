@@ -5,8 +5,12 @@
 <meta name="theme-color" content="#133444">
 <title>Surgery Ward Board</title>
 <link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css">
-<script defer src="./ward-today.js?v=demo"></script>
+<script defer src="./stages.js"></script>
+<script defer src="./discharge-flow.js"></script>
+<script defer src="./ward-today.js?v=demo4"></script>
 <body data-mode="demo">
 <header><h1>Surgery Ward Board Demo</h1><p>Fictional cases only. Changes stay in this browser's separate demo board.</p><a href="./" style="color:white">Back to the personal board</a> <a href="./discharge-practice.html" style="color:white">Practice admission to discharge</a></header>
 <script defer src="./daily-orders.js?v=auto-date"></script>
@@ -20,7 +24,7 @@
 <details id="orders-history"><summary>Browse earlier photos</summary>
 <label>Photo date <input id="orders-date" type="date"></label></details>
 <p id="orders-status" role="status"></p>
-<p>Stored in this browser. Use fictional or de-identified sheets in the pilot.</p>
+<p>Stored in this browser. Photos are deleted automatically after 3 days.</p>
 <div id="orders-list"></div>
 </section>
 <section>
@@ -40,6 +44,9 @@
 <button id="dressing" type="button">Dressings to verify</button>
 <button id="print" type="button">Ready to print</button>
 <button id="file" type="button">Awaiting filing</button>
+<button id="discharges" type="button">Discharges today</button>
+<p id="discharge-median" class="note"></p>
+<div id="discharge-list" hidden></div>
 </section>
 <section>
 <h2>Ward list</h2>
@@ -62,7 +69,7 @@
 </form>
 </section>
 <section><h2>Pending and completed tasks</h2>
-<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="all">All</option></select></label>
+<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="discharge">Discharges in progress</option><option value="all">All</option></select></label>
 <label>Filter tasks by UHID <input id="task-patient" type="search"></label>
 <div id="items"></div>
 </section>

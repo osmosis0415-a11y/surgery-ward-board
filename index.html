@@ -5,8 +5,13 @@
 <meta name="theme-color" content="#133444">
 <title>Surgery Ward Board</title>
 <link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css">
-<script defer src="./ward-today.js"></script>
+<script src="./device-lock.js"></script>
+<script defer src="./stages.js"></script>
+<script defer src="./discharge-flow.js"></script>
+<script defer src="./ward-today.js?v=4"></script>
 <header><h1>Surgery Ward Board</h1><p>Personal board - saved in this browser</p><a href="./team.html" style="color:white">Team board</a> <a href="./demo.html" style="color:white">Try the demo</a> <a href="./surgery-summary.html" style="color:white">Discharge summary</a></header>
 <script defer src="./daily-orders.js?v=auto-date"></script>
 <main>
@@ -19,7 +24,7 @@
 <details id="orders-history"><summary>Browse earlier photos</summary>
 <label>Photo date <input id="orders-date" type="date"></label></details>
 <p id="orders-status" role="status"></p>
-<p>Stored in this browser. Use fictional or de-identified sheets in the pilot.</p>
+<p>Stored in this browser. Photos are deleted automatically after 3 days. Use fictional or de-identified sheets in the pilot.</p>
 <div id="orders-list"></div>
 </section>
 <section>
@@ -30,10 +35,13 @@
 <button id="dressing" type="button">Dressings to verify</button>
 <button id="print" type="button">Ready to print</button>
 <button id="file" type="button">Awaiting filing</button>
+<button id="discharges" type="button">Discharges today</button>
+<p id="discharge-median" class="note"></p>
+<div id="discharge-list" hidden></div>
 </section>
 <section>
 <h2>Ward list</h2>
-<button id="demo" class="secondary" type="button">Show fictional cases</button>
+<button id="demo" class="secondary" type="button">Try fictional cases (opens the demo)</button>
 <label>Find UHID <input id="search" type="search"></label>
 <label><span><input id="unchecked" type="checkbox"> Show only unchecked UHIDs</span></label>
 <form id="patients"><label>UHIDs <textarea name="ids" placeholder="One UHID per line" required></textarea></label><button>Add to ward</button></form>
@@ -52,9 +60,22 @@
 </form>
 </section>
 <section><h2>Pending and completed tasks</h2>
-<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="all">All</option></select></label>
+<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="discharge">Discharges in progress</option><option value="all">All</option></select></label>
 <label>Filter tasks by UHID <input id="task-patient" type="search"></label>
 <div id="items"></div>
+</section>
+<section id="device-settings" aria-labelledby="device-heading">
+<h2 id="device-heading">This device</h2>
+<p id="pin-state"></p>
+<form id="pin-form">
+<label>New 4-digit PIN <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>
+<label>Repeat PIN <input name="again" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>
+<button>Set PIN</button>
+<button type="button" class="secondary" id="remove-pin" hidden>Remove PIN</button>
+</form>
+<p>Leaving a shared phone? Clear this device deletes the ward list, tasks, all discharge drafts, order photos, the PIN and any team-board sign-in stored in this browser.</p>
+<button type="button" class="danger" id="clear-device">Clear this device</button>
+<p id="device-status" role="status"></p>
 </section>
 </main>
 </html>
