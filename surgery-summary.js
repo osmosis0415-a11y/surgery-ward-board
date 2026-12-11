@@ -1,10 +1,10 @@
 import {bindSummaryWriter} from "./summary-writer.js";
 import {masterParts, panels} from "./surgery-master.js";
 import {readPdf} from "./lab-pdf.js?v=layout-fix";
-import {checkBeforePrinting, estimatePrintFit} from "./precheck.js";
+import {checkBeforePrinting, estimatePrintFit, findAbnormalLabs, formatAbnormalLabSummary} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
-import {chipsForSpecialty, medOptions, formatMedLine, appendLine} from "./surgery-chips.js";
+import {chipsForSpecialty, medOptions, commonDrugs, matchSlashMacros, nextPlaceholderRange, formatMedLine, appendLine} from "./surgery-chips.js";
 import {buildPreviewHtml} from "./print-preview.js";
 
 const encoder = new TextEncoder();
@@ -163,9 +163,125 @@ function attachQuickChips(container, targetName, chips) {
   }
   target.parentElement.append(bar);
 }
+function ensureDrugDatalist() {
+  if (document.getElementById("common-drugs-list")) return;
+  const list = document.createElement("datalist");
+  list.id = "common-drugs-list";
+  for (const drug of commonDrugs) {
+    const opt = document.createElement("option");
+    opt.value = drug;
+    list.append(opt);
+  }
+  document.body.append(list);
+}
+function attachSlashCommands(textarea, getSpecialty) {
+  if (!textarea || textarea.dataset.slashBound) return;
+  textarea.dataset.slashBound = "1";
+  if (!textarea.placeholder) {
+    textarea.placeholder = "Type / for clinical macros (e.g. /lapappy, /normal, /pod) · Tab jumps [placeholders]";
+  }
+  const host = textarea.parentElement;
+  host.style.position = "relative";
+  const menu = document.createElement("div");
+  menu.className = "slash-menu";
+  menu.setAttribute("role", "listbox");
+  menu.hidden = true;
+  host.append(menu);
+
+  let items = [];
+  let activeIndex = 0;
+  let slashStart = -1;
+
+  const close = () => {
+    menu.hidden = true;
+    items = [];
+    slashStart = -1;
+  };
+  const applyMacro = macro => {
+    if (!macro || slashStart < 0) return;
+    const pos = textarea.selectionStart ?? textarea.value.length;
+    const before = textarea.value.slice(0, slashStart);
+    const after = textarea.value.slice(pos);
+    textarea.value = before + macro.text + after;
+    const insertedEnd = before.length + macro.text.length;
+    close();
+    textarea.dispatchEvent(new Event("input", {bubbles:true}));
+    textarea.focus();
+    const ph = nextPlaceholderRange(textarea.value, before.length);
+    if (ph && ph.end <= insertedEnd) textarea.setSelectionRange(ph.start, ph.end);
+    else textarea.setSelectionRange(insertedEnd, insertedEnd);
+  };
+  const renderMenu = () => {
+    menu.replaceChildren();
+    if (!items.length) { close(); return; }
+    items.forEach((macro, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = idx === activeIndex ? "slash-item active" : "slash-item";
+      btn.setAttribute("role", "option");
+      const cmd = document.createElement("span");
+      cmd.className = "slash-cmd";
+      cmd.textContent = macro.cmd;
+      const lbl = document.createElement("span");
+      lbl.className = "slash-lbl";
+      lbl.textContent = macro.label;
+      btn.append(cmd, lbl);
+      btn.onmousedown = event => { event.preventDefault(); applyMacro(macro); };
+      menu.append(btn);
+    });
+    menu.hidden = false;
+  };
+
+  textarea.addEventListener("input", () => {
+    const pos = textarea.selectionStart ?? 0;
+    const before = textarea.value.slice(0, pos);
+    const match = before.match(/(?:^|[\s\n])(\/[a-z0-9]*)$/i);
+    if (!match) { close(); return; }
+    slashStart = pos - match[1].length;
+    items = matchSlashMacros(match[1], getSpecialty());
+    activeIndex = 0;
+    renderMenu();
+  });
+
+  textarea.addEventListener("keydown", event => {
+    if (!menu.hidden && items.length) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        activeIndex = (activeIndex + 1) % items.length;
+        renderMenu();
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        activeIndex = (activeIndex - 1 + items.length) % items.length;
+        renderMenu();
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        applyMacro(items[activeIndex]);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+    }
+    if (event.key === "Tab" && !event.shiftKey) {
+      const ph = nextPlaceholderRange(textarea.value, textarea.selectionEnd ?? 0);
+      if (ph) {
+        event.preventDefault();
+        textarea.setSelectionRange(ph.start, ph.end);
+      }
+    }
+  });
+  textarea.addEventListener("blur", () => setTimeout(close, 150));
+}
 function attachMedBuilder(container, targetName, heading) {
   const target = container.querySelector('[name="' + targetName + '"]');
   if (!target) return;
+  ensureDrugDatalist();
   const bar = document.createElement("div");
   bar.className = "med-builder";
   const makeSelect = (label, options, blank) => {
@@ -178,15 +294,16 @@ function attachMedBuilder(container, targetName, heading) {
   const formSel = makeSelect(heading + " form", medOptions.forms);
   const drugInput = document.createElement("input");
   drugInput.type = "text";
-  drugInput.placeholder = "Medicine & dose (e.g. Paracetamol 650 mg)";
+  drugInput.setAttribute("list", "common-drugs-list");
+  drugInput.placeholder = "Type drug (e.g. Cefuroxime, Pantoprazole, Paracetamol)";
   const routeSel = makeSelect(heading + " route", medOptions.routes);
   const freqSel = makeSelect(heading + " frequency", medOptions.frequencies);
   const durSel = makeSelect(heading + " duration", medOptions.durations, "Duration");
   const addBtn = document.createElement("button");
   addBtn.type = "button";
   addBtn.className = "secondary";
-  addBtn.textContent = "+ Add line";
-  addBtn.onclick = () => {
+  addBtn.textContent = "+ Add";
+  const commit = () => {
     const line = formatMedLine({
       form: formSel.value, drug: drugInput.value,
       route: routeSel.value, frequency: freqSel.value, duration: durSel.value
@@ -197,7 +314,35 @@ function attachMedBuilder(container, targetName, heading) {
     drugInput.value = "";
     drugInput.focus();
   };
-  bar.append(formSel, drugInput, routeSel, freqSel, durSel, addBtn);
+  addBtn.onclick = commit;
+  drugInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); commit(); }
+  });
+  const quickStrip = document.createElement("div");
+  quickStrip.className = "med-quick-strip";
+  const bindChipGroup = (values, selectEl, shortFn) => {
+    const buttons = [];
+    const sync = () => buttons.forEach(b => b.classList.toggle("active", b.dataset.val === selectEl.value));
+    for (const val of values) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "med-chip";
+      b.dataset.val = val;
+      b.textContent = shortFn ? shortFn(val) : val;
+      b.onclick = () => { selectEl.value = val; sync(); drugInput.focus(); };
+      buttons.push(b);
+      quickStrip.append(b);
+    }
+    selectEl.addEventListener("change", sync);
+    sync();
+  };
+  bindChipGroup(medOptions.quickFrequencies, freqSel);
+  const sep = document.createElement("span");
+  sep.className = "med-chip-sep";
+  sep.textContent = "·";
+  quickStrip.append(sep);
+  bindChipGroup(medOptions.quickDurations, durSel, v => v.replace(" days", "d"));
+  bar.append(formSel, drugInput, routeSel, freqSel, durSel, addBtn, quickStrip);
   target.parentElement.insertBefore(bar, target);
 }
 function block(container,title,fields) {
@@ -233,9 +378,15 @@ function setup() {
   };
   for (const [step, title, fields] of sections) {
     const card = block(stepPanels[step], title, fields);
-    if (step === "clinical") clinicalCard = card;
+    if (step === "clinical") {
+      clinicalCard = card;
+      for (const fieldName of ["complaints","history","exam","course"]) {
+        attachSlashCommands(card.querySelector('[name="' + fieldName + '"]'), currentSpecialty);
+      }
+    }
     if (step === "discharge") {
       dischargeCard = card;
+      attachSlashCommands(card.querySelector('[name="advice"]'), currentSpecialty);
       attachMedBuilder(card, "treatment", "Inpatient treatment");
       attachMedBuilder(card, "medicines", "Take-home medicine");
     }
@@ -438,13 +589,44 @@ function setup() {
     sessionStorage.setItem("surgery-summary-open-key","new");
     location.reload();
   };
+  const insertAbnBtn = document.getElementById("insert-abnormal-labs");
+  if (insertAbnBtn) {
+    insertAbnBtn.onclick = () => {
+      const manual = manualRows(Object.fromEntries(new FormData(form)));
+      const allRows = [...series, ...(Array.isArray(manual) ? manual : [])];
+      const text = formatAbnormalLabSummary(allRows);
+      if (!text) return;
+      const courseEl = form.elements.namedItem("course");
+      if (!courseEl) return;
+      courseEl.value = appendLine(courseEl.value, text);
+      courseEl.dispatchEvent(new Event("input", {bubbles:true}));
+      showStep("clinical");
+      courseEl.focus();
+      reportStatus.textContent = "Abnormal labs inserted into Course in hospital.";
+    };
+  }
   function renderSeries() {
     summary.replaceChildren();
+    const abnormals = findAbnormalLabs(series);
+    if (insertAbnBtn) insertAbnBtn.hidden = !abnormals.length;
     for (const group of [...series].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))) {
       const row = make("article");
       const details = Object.entries(group.values).map(([index,result])=>panels[group.panel][index] + " " + result);
-      row.append(make("strong",group.panel + " - " + wordDate(group.date) + (group.time ? " " + group.time : "")),make("p",details.join(", ")));
-      const remove = make("button","Remove confirmed row");
+      const rowAbn = findAbnormalLabs([group]);
+      row.append(make("strong",group.panel + " - " + wordDate(group.date) + (group.time ? " " + group.time : "")));
+      if (rowAbn.length) {
+        const flags = document.createElement("div");
+        flags.className = "summary-actions";
+        flags.style.width = "100%";
+        for (const item of rowAbn) {
+          const pill = make("span", item.name + " " + item.raw + (item.direction === "high" ? " ▲" : " ▼"));
+          pill.className = "badge badge-urgent";
+          flags.append(pill);
+        }
+        row.append(flags);
+      }
+      row.append(make("p",details.join(", ")));
+      const remove = make("button","Remove");
       remove.type = "button";
       remove.className = "secondary";
       remove.onclick = () => {
@@ -684,6 +866,11 @@ function setup() {
   }
   if (printPreviewBtn) printPreviewBtn.onclick = () => window.print();
   window.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      document.getElementById("save-summary")?.click();
+      return;
+    }
     if (event.key !== "Escape") return;
     if (precheckSheet && !precheckSheet.hidden) precheckSheet.hidden = true;
     if (previewSheet && !previewSheet.hidden) previewSheet.hidden = true;

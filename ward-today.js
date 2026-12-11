@@ -286,6 +286,18 @@ function render() {
   setPill("dressing", "Dressings to verify", dressingCount, "warn");
   setPill("print", "Ready to print", ready, "teal");
   setPill("file", "Awaiting filing", unfiled, "teal");
+  const shiftBanner = byId("shift-banner");
+  if (shiftBanner) {
+    shiftBanner.hidden = active.length === 0;
+    const overdueDisch = globalThis.DischargeFlow.dischargesToday(activeTasks).filter(d => d.late).length;
+    const summaryParts = [
+      active.length + " active",
+      uncheckedCount + " unchecked",
+      pendingCount + " open tasks",
+      overdueDisch ? overdueDisch + " overdue discharge" : "0 overdue"
+    ];
+    shiftBanner.textContent = summaryParts.join(" · ") + "  |  Press / to find UHID";
+  }
   byId("morning").textContent = ready + " ready to print (about " + ready * 4 + " min), " + unfiled + " awaiting filing";
   const shown = active.filter(p => p.id.includes(term) && (!unchecked || p.checked !== day()));
   if (!shown.length) ward.append(make("p", active.length ? "No matching UHIDs." : "No patients added yet. Paste UHIDs above to begin."));
@@ -544,5 +556,13 @@ if (exportTatBtn) {
     showToast("De-identified 30-day TAT CSV exported.");
   };
 }
+window.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  event.preventDefault();
+  showTab("ward");
+  byId("search")?.focus();
+});
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.warn);

@@ -7,6 +7,8 @@ import "../unit-config.js";
 import {parseStructuredNotes} from "../summary-writer.js";
 import {buildPreviewHtml} from "../print-preview.js";
 import {panels} from "../surgery-master.js";
+import {matchSlashMacros, nextPlaceholderRange, commonDrugs, medOptions} from "../surgery-chips.js";
+import {findAbnormalLabs, formatAbnormalLabSummary} from "../precheck.js";
 
 test("parseStructuredNotes splits dictated clinical headings locally with zero cloud calls", () => {
   const raw = "Diagnosis: Right inguinal hernia. Complaints: Intermittent right groin swelling for 6 months. Course: Open Lichtenstein mesh repair done on 03/10/2026; uneventful postoperative recovery. Advice: Keep wound clean and dry. Follow-up: Surgery OPD on 14/10/2026.";
@@ -70,4 +72,39 @@ test("Figma 3-pane clinical UI preserves all required IDs, print-fit bar, and Ni
   assert.match(indexHtml, /class="brand-mark"/);
   assert.match(css, /grid-template-columns:252px minmax\(0,1fr\) 392px/);
   assert.match(themeJs, /return "night";/);
+});
+
+test("Canvas/Epic slash macros match clinical queries and Tab jumps [placeholder] slots", () => {
+  const lap = matchSlashMacros("/lap");
+  assert.ok(lap.some(m => m.cmd === "/lapappy"));
+  assert.ok(lap.some(m => m.cmd === "/lapchole"));
+  const text = "POD [day]: reviewed on [date], stable.";
+  const first = nextPlaceholderRange(text, 0);
+  assert.equal(text.slice(first.start, first.end), "[day]");
+  const second = nextPlaceholderRange(text, first.end);
+  assert.equal(text.slice(second.start, second.end), "[date]");
+  const wrap = nextPlaceholderRange(text, second.end);
+  assert.equal(text.slice(wrap.start, wrap.end), "[day]");
+});
+
+test("Eka/HealthPlix drug list and 1-tap frequency/duration chips are populated", () => {
+  assert.ok(commonDrugs.length >= 20);
+  assert.ok(commonDrugs.some(d => /Cefuroxime/i.test(d)));
+  assert.ok(commonDrugs.some(d => /Pantoprazole/i.test(d)));
+  assert.deepEqual(medOptions.quickFrequencies, ["OD", "BD", "TDS", "SOS"]);
+  assert.deepEqual(medOptions.quickDurations, ["5 days", "7 days", "14 days", "Cont."]);
+});
+
+test("Elation-style findAbnormalLabs and formatAbnormalLabSummary flag & format chronologically", () => {
+  const series = [
+    {panel:"CBC", date:"2026-12-11", time:"08:00", values:{1:"8.1", 3:"10.4"}},
+    {panel:"CBC", date:"2026-12-08", time:"09:00", values:{1:"14200", 2:"2.4 lakh", 3:"9.8"}},
+    {panel:"RFT", date:"2026-12-08", time:"09:00", values:{2:"0.9", 3:"3.1"}}
+  ];
+  const abn = findAbnormalLabs(series);
+  assert.equal(abn.length, 4);
+  assert.equal(abn[0].name, "WBC");
+  assert.equal(abn[0].direction, "high");
+  const summary = formatAbnormalLabSummary(series);
+  assert.match(summary, /^Abnormal labs — 08\/12\/2026: WBC 14200 \(high\), Hb 9\.8 \(low\), Potassium 3\.1 \(low\); 11\/12\/2026: Hb 10\.4 \(low\)\.$/);
 });
