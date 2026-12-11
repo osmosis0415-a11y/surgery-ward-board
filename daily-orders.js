@@ -1,5 +1,6 @@
 "use strict";
 const ordersForm = document.getElementById("orders-form");
+const ordersHistory = document.getElementById("orders-history");
 const ordersDate = document.getElementById("orders-date");
 const ordersList = document.getElementById("orders-list");
 const ordersStatus = document.getElementById("orders-status");
@@ -30,7 +31,7 @@ async function photoTransaction(mode, work) {
 let renderCount = 0;
 async function showOrderPhotos() {
   const revision = ++renderCount;
-  const date = ordersDate.value;
+  const date = ordersHistory.open ? ordersDate.value : selectedDay();
   const entries = date ? await photoTransaction("readonly",store => store.index("date").getAll(date)) : [];
   if (revision !== renderCount) return;
   while (previews.length) URL.revokeObjectURL(previews.pop());
@@ -69,9 +70,12 @@ ordersDate.value = selectedDay();
 ordersDate.onchange = () => showOrderPhotos().catch(() => {
   ordersStatus.textContent = "Could not load saved photos.";
 });
+ordersHistory.ontoggle = () => showOrderPhotos().catch(() => {
+  ordersStatus.textContent = "Could not load saved photos.";
+});
 ordersForm.onsubmit = async event => {
   event.preventDefault();
-  const date = ordersDate.value;
+  const date = selectedDay();
   const files = [...ordersForm.elements.photo.files];
   if (!date || !files.length) return;
   if (files.some(file => !["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024)) {
@@ -84,7 +88,9 @@ ordersForm.onsubmit = async event => {
     await photoTransaction("readwrite",store => {
       for (const photo of files) store.add({date,photo});
     });
-    ordersForm.elements.photo.value = "";
+    ordersForm.reset();
+    ordersDate.value = date;
+    ordersHistory.open = false;
     await showOrderPhotos();
   } catch { ordersStatus.textContent = "Could not save the photos on this device."; }
   finally { submit.disabled = false; }
