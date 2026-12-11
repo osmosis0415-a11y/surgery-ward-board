@@ -8,7 +8,7 @@
       const saved = localStorage.getItem(key);
       if (saved === "night" || saved === "day") return saved;
     } catch {}
-    return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day";
+    return "night";
   };
   function apply(theme) {
     root.dataset.theme = theme;
