@@ -12,8 +12,9 @@
 <script src="./device-lock.js"></script>
 <script defer src="./stages.js"></script>
 <script defer src="./specialties.js"></script>
+<script defer src="./unit-config.js"></script>
 <script defer src="./discharge-flow.js"></script>
-<script defer src="./ward-today.js?v=6"></script>
+<script defer src="./ward-today.js?v=7"></script>
 <script defer src="./daily-orders.js?v=auto-date"></script>
 <header>
   <h1>Surgery Ward Board</h1>
@@ -140,6 +141,20 @@
       <label style="max-width:320px;margin-bottom:.9rem">Unit specialty profile
         <select id="specialty-select"></select>
       </label>
+      <h3>Hospital unit defaults (auto-fills new summaries)</h3>
+      <p class="note">Enter once per unit, then share the zero-cost WhatsApp setup link so every intern and JR configures their phone in 1 tap.</p>
+      <form id="unit-defaults-form" style="margin-bottom:.85rem">
+        <label style="flex:1;min-width:170px">Unit / Dept name <input name="unit" placeholder="e.g. Surgery Unit II" maxlength="160"></label>
+        <label style="flex:1;min-width:150px">Default ward <input name="ward" placeholder="e.g. Male Surgical Ward" maxlength="160"></label>
+        <label style="flex:1;min-width:170px">Unit head <input name="unitHead" placeholder="Prof. Dr. ..." maxlength="160"></label>
+        <label style="flex:1;min-width:180px">Admitting consultants <input name="consultants" placeholder="Dr. A, Dr. B" maxlength="160"></label>
+        <label style="flex:1;min-width:170px">Default OPD follow-up <input name="followUp" placeholder="e.g. Surgery OPD Mon/Thu" maxlength="160"></label>
+        <label style="flex:1;min-width:160px">Emergency contact <input name="emergency" placeholder="Hospital casualty no." maxlength="160"></label>
+        <div class="summary-actions" style="width:100%">
+          <button>Save unit defaults</button>
+          <button type="button" class="secondary" id="copy-unit-link">Copy unit setup link</button>
+        </div>
+      </form>
       <p id="pin-state"></p>
       <form id="pin-form">
         <label>New 4-digit PIN <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>

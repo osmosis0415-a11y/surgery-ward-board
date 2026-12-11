@@ -152,5 +152,25 @@ textarea[name="treatment"],textarea[name="medicines"],
 .tat-row-bottleneck td{background:var(--late-bg);color:var(--late-text);font-weight:600}
 .mobile-jump{display:inline-flex;align-items:center;gap:.35rem;min-height:36px;padding:.3rem .75rem;font-size:.88rem}
 @media (min-width:960px){.mobile-jump{display:none!important}}
+/* Zero-server A4 Print Preview Sheet */
+.preview-dialog{width:min(860px,96vw);max-height:90vh}
+.a4-sheet{background:#ffffff;color:#0f172a;padding:1.25rem 1.4rem;border:1px solid #cbd5e1;border-radius:.45rem;font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+.a4-header{text-align:center;border-bottom:2px solid #0f172a;padding-bottom:.45rem;margin-bottom:.75rem}
+.a4-header h2{margin:0;font-size:1.15rem;letter-spacing:.05em}
+.a4-header p{margin:.15rem 0 0;font-size:.9rem;color:#334155}
+.a4-demo,.a4-table{width:100%;border-collapse:collapse;margin:.55rem 0 .75rem;font-size:12px}
+.a4-demo th,.a4-demo td,.a4-table th,.a4-table td{border:1px solid #94a3b8;padding:.3rem .45rem;text-align:left}
+.a4-demo th,.a4-table th{background:#f1f5f9;font-weight:600}
+.a4-table td{font-family:var(--mono);font-size:11.5px}
+.a4-sec{margin:.38rem 0}
+.a4-labs h3{font-size:.92rem;margin:.6rem 0 .25rem;border-bottom:1px solid #cbd5e1;padding-bottom:.15rem}
+.a4-panel h4{font-size:.82rem;margin:.4rem 0 .15rem;color:#334155}
+.a4-signoff{margin-top:.85rem;padding-top:.55rem;border-top:1.5px solid #0f172a}
 .disclaimer{font-size:.86rem;color:var(--muted);border-top:1px solid var(--border);padding-top:.75rem;margin-top:1.2rem}
-@media print{.summary-toolbar,.theme-toggle,.tab-bar,.summary-side,.toast{display:none!important}}
+@media print{
+  body>*:not(#preview-sheet){display:none!important}
+  #preview-sheet{position:static!important;background:#fff!important;padding:0!important;display:block!important}
+  #preview-sheet .sheet-dialog{width:100%!important;max-height:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
+  #preview-sheet .preview-controls{display:none!important}
+  .a4-sheet{border:0!important;padding:0!important}
+}
