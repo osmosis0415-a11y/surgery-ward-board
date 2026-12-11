@@ -67,6 +67,28 @@ export function fillMaster(values, series = []) {
   }
   return zip({...masterParts,"word/document.xml":replaceFields(content,values)});
 }
+const draftPrefix = "surgery-summary-patient-v2:";
+const legacyDraftKey = "surgery-summary-draft-v1";
+const cleanId = value => String(value || "").trim().toUpperCase().replace(/\s+/g,"");
+function patientKey(fields) {
+  const uhid = cleanId(fields.uhid);
+  const ip = cleanId(fields.ip);
+  if (uhid) return "UHID:" + uhid;
+  return ip ? "IP:" + ip : "";
+}
+function progressFor(fields, confirmedCount) {
+  const demographics = ["name","uhid","ip","admit"].filter(name=>String(fields[name] || "").trim()).length;
+  const labs = ["CBC","RFT","LFT"].filter(panel =>
+    fields[panel + "0"] && Object.keys(fields).some(name => name.startsWith(panel) &&
+      name !== panel + "0" && String(fields[name] || "").trim())).length;
+  return [
+    "Patient details " + demographics + "/4",
+    fields.history?.trim() ? "History added" : "History to add",
+    (confirmedCount + labs) ? (confirmedCount + labs) + " lab row(s) entered" : "No lab rows entered",
+    fields.treatment?.trim() ? "Inpatient treatment added" : "Inpatient treatment to add",
+    fields.medicines?.trim() ? "Take-home medicines entered" : "SR take-home prescription pending"
+  ];
+}
 const sections = [
   ["Patient details", [["name","Patient name"],["uhid","UHID"],["ip","IP number"],["ward","Ward"],["age","Age"],["sex","Sex"],["unit","Surgery unit"],["admit","Admission date","date"],["discharge","Discharge date","date"]]],
   ["Unit and clinical details", [["unitHead","Unit head"],["consultants","Admitting consultants"],["oncologist","Admitting radiation oncologist, if applicable"],["diagnosis","Diagnosis"],["complaints","Presenting complaints","long"],["history","History of presenting illness","long"],["past","Past history","long"],["personal","Personal history"],["family","Family history"],["exam","Examination","long"]]],
@@ -101,12 +123,23 @@ function setup() {
   }
   block(target,"Additional investigations",[["otherLabs","Other verified results, with date and units","long"]]);
   block(target,...sections[2]);
-  const draftKey = "surgery-summary-draft-v1";
-  let draft = {};
-  try { draft = JSON.parse(localStorage.getItem(draftKey) || "{}"); } catch {}
+  const savedDrafts = document.getElementById("prep-drafts");
+  const prepStatus = document.getElementById("prep-status");
+  let openedKey = "";
   const selected = sessionStorage.getItem("surgery-summary-uhid");
   sessionStorage.removeItem("surgery-summary-uhid");
-  if (selected && draft.uhid !== selected) draft = {uhid:selected};
+  function readJson(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "{}"); }
+    catch { return {}; }
+  }
+  const requested = selected ? patientKey({uhid:selected}) :
+    sessionStorage.getItem("surgery-summary-open-key") || "";
+  sessionStorage.removeItem("surgery-summary-open-key");
+  const legacy = readJson(legacyDraftKey);
+  let draft = requested ? readJson(draftPrefix + requested) : legacy;
+  if (requested && !patientKey(draft) && patientKey(legacy) === requested) draft = legacy;
+  if (selected && !patientKey(draft)) draft = {uhid:selected};
+  openedKey = patientKey(draft);
   for (const [key,value] of Object.entries(draft)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
   const series = Array.isArray(draft.labSeries) ? draft.labSeries : [];
   const summary = document.getElementById("confirmed-labs");
@@ -126,6 +159,40 @@ function setup() {
     if (value !== undefined) element.textContent = value;
     return element;
   };
+  function renderPrep() {
+    const fields = Object.fromEntries(new FormData(form));
+    prepStatus.replaceChildren(...progressFor(fields,series.length).map(label=>make("li",label)));
+    const keys = [];
+    for (let index=0; index<localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(draftPrefix)) keys.push(key.slice(draftPrefix.length));
+    }
+    savedDrafts.replaceChildren();
+    for (const key of keys.sort()) {
+      const label = key.replace(":", " ");
+      const item = make("button", key === openedKey ? label + " (open)" : "Open " + label);
+      item.type = "button";
+      item.disabled = key === openedKey;
+      item.onclick = () => {
+        if (dirty && !confirm("Open the other draft? Unsaved changes to this draft will be lost.")) return;
+        sessionStorage.setItem("surgery-summary-open-key",key);
+        location.reload();
+      };
+      savedDrafts.append(item);
+    }
+    if (!keys.length) savedDrafts.append(make("p","Saved drafts will appear here."));
+  }
+  let dirty = false;
+  form.addEventListener("input", event => {
+    if (!event.target.name) return;
+    dirty = true;
+    renderPrep();
+  });
+  document.getElementById("new-prep").onclick = () => {
+    if (dirty && !confirm("Start a new draft? Unsaved changes to this draft will be lost.")) return;
+    sessionStorage.setItem("surgery-summary-open-key","new");
+    location.reload();
+  };
   function renderSeries() {
     summary.replaceChildren();
     for (const group of [...series].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))) {
@@ -135,7 +202,7 @@ function setup() {
       const remove = make("button","Remove confirmed row");
       remove.type = "button";
       remove.className = "secondary";
-      remove.onclick = () => {series.splice(series.indexOf(group),1); renderSeries();};
+      remove.onclick = () => {series.splice(series.indexOf(group),1); dirty = true; renderSeries(); renderPrep();};
       row.append(remove);
       summary.append(row);
     }
@@ -185,9 +252,11 @@ function setup() {
       }
       importedFor = patient;
       series.push({panel:group.panel,date:dateInput.value,time:timeInput.value,values});
+      dirty = true;
       card.remove();
       reportStatus.textContent = "Confirmed " + group.panel + " row added to the Word draft.";
       renderSeries();
+      renderPrep();
     };
     card.append(make("h3",group.panel),grid,confirmLabel,add);
     parent.append(card);
@@ -225,14 +294,25 @@ function setup() {
   };
   window.addEventListener("pagehide",()=>sourceUrls.forEach(url=>URL.revokeObjectURL(url)));
   renderSeries();
+  renderPrep();
   document.getElementById("save-summary").onclick = () => {
     try {
       if (series.length && currentPatient() !== key(importedFor)) {
         messages.textContent = "The patient identifier changed. Check the confirmed lab rows before saving.";
         return;
       }
-      localStorage.setItem(draftKey,JSON.stringify({...Object.fromEntries(new FormData(form)),labSeries:series}));
-      messages.textContent = "Draft saved in this browser.";
+      const fields = Object.fromEntries(new FormData(form));
+      const key = patientKey(fields);
+      if (!key) { messages.textContent = "Enter a UHID or IP number to save this preparation draft."; return; }
+      if (openedKey && openedKey !== key) {
+        messages.textContent = "The identifier changed. Restore the original identifier or start a new preparation draft.";
+        return;
+      }
+      localStorage.setItem(draftPrefix + key,JSON.stringify({...fields,labSeries:series}));
+      openedKey = key;
+      dirty = false;
+      renderPrep();
+      messages.textContent = "Preparation saved for " + key.replace(":", " ") + " in this browser.";
     } catch { messages.textContent = "Could not save the draft in this browser."; }
   };
   form.onsubmit = event => {
@@ -242,6 +322,10 @@ function setup() {
       return;
     }
     const data = Object.fromEntries(new FormData(form));
+    if (openedKey && openedKey !== patientKey(data)) {
+      messages.textContent = "Restore the original identifier or open a new draft before exporting.";
+      return;
+    }
     const manual = [];
     for (const [panel,columns] of Object.entries(panels)) {
       const values = Object.fromEntries(columns.slice(1).map((_,index)=>[index+1,data[panel+(index+1)].trim()]).filter(([,result])=>result));
