@@ -40,6 +40,30 @@
 <p id="write-status" role="status"></p><div id="write-results"></div>
 </section>
 </details>
+<details id="ai-drafting">
+<summary><strong>AI drafting (Gemini)</strong></summary>
+<section>
+<p>The AI only drafts. Names and IDs are removed before anything is sent, unclear values are left blank, and you check every word before it goes into the summary.</p>
+<p id="ai-status" role="status"></p>
+<label>Ward code <input id="ai-ward-code" type="password" autocomplete="off"></label>
+<h3>Dictate</h3>
+<p>Speak in Kannada, Hindi or English. Don't say the patient's name, UHID or phone number.</p>
+<button type="button" id="ai-record">Record dictation</button>
+<label>Transcript (edit before drafting) <textarea id="ai-transcript"></textarea></label>
+<button type="button" id="ai-dictation-sections">Draft sections from transcript</button>
+<h3>Tidy rough notes</h3>
+<label>Rough notes <textarea id="ai-notes" placeholder="Short notes from the chart"></textarea></label>
+<button type="button" id="ai-cleanup">Draft sections from notes</button>
+<h3>Read a photo</h3>
+<label>Photo type <select id="ai-photo-kind"><option value="labs">Lab report</option><option value="drugs">Drug chart or order sheet</option></select></label>
+<label>Photo <input id="ai-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+<div id="ai-photo-preview"></div>
+<label><span><input id="ai-photo-checked" type="checkbox"> No name, UHID or phone number is visible in the photo above.</span></label>
+<button type="button" id="ai-read-photo">Read photo</button>
+<div id="ai-results"></div>
+</section>
+</details>
+<input type="hidden" name="aiDrafted">
 <div id="summary-fields"></div>
 <div class="summary-toolbar"><div id="precheck-results" hidden></div><div class="summary-actions"><button type="button" class="secondary" id="save-summary">Save draft on this device</button><button type="button" class="secondary" id="precheck">Check before printing</button><button>Download Word draft</button></div><p id="summary-status" role="status"></p></div>
 </form></main></body></html>

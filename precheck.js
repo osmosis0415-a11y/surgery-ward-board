@@ -105,5 +105,11 @@ export function checkBeforePrinting(fields, series = []) {
         " (usual " + range.low + "-" + range.high + ") and is not mentioned in the course or history."});
     }
   }
+  const aiFields = String(fields.aiDrafted || "").split(",").filter(Boolean);
+  if (aiFields.length) {
+    const labels = Object.fromEntries([...mandatoryFields, ["history","History of presenting illness"], ["past","Past history"],
+      ["personal","Personal history"], ["family","Family history"], ["exam","Examination"]]);
+    warnings.push({kind:"ai", text:"AI-drafted text in: " + aiFields.map(name => labels[name] || name).join(", ") + ". Check it against the chart before printing."});
+  }
   return warnings;
 }

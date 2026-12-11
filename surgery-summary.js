@@ -2,6 +2,8 @@ import {bindSummaryWriter} from "./summary-writer.js";
 import {masterParts, panels} from "./surgery-master.js";
 import {readPdf} from "./lab-pdf.js?v=layout-fix";
 import {checkBeforePrinting} from "./precheck.js";
+import {bindAiDrafting} from "./ai-draft.js";
+import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -310,6 +312,15 @@ function setup() {
   renderSeries();
   renderPrep();
   bindSummaryWriter(form);
+  bindAiDrafting(form, aiProxyUrl, {
+    addLabCandidate: row => reviewRow(row, {}, candidates),
+    markAiDrafted: name => {
+      const holder = form.elements.namedItem("aiDrafted");
+      holder.value = [...new Set([...holder.value.split(",").filter(Boolean), name])].join(",");
+      dirty = true;
+      renderPrep();
+    }
+  }, aiFreeTier);
   document.getElementById("save-summary").onclick = () => {
     try {
       if (series.length && currentPatient() !== key(importedFor)) {
