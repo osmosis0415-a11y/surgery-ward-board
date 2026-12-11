@@ -85,10 +85,17 @@ export function treatmentFromDrugs(response) {
   return {text:lines.join("\n"), unsure};
 }
 
-export async function callProxy(baseUrl, wardCode, path, body) {
-  const response = await fetch(baseUrl.replace(/\/+$/, "") + path, {
-    method:"POST", headers:{"Content-Type":"application/json", "X-Ward-Code":wardCode}, body:JSON.stringify(body)
-  });
+// Drafts can take about 30 seconds on the free tier, so wait up to 2 minutes.
+export async function callProxy(baseUrl, wardCode, path, body, timeoutMs = 120000) {
+  let response;
+  try {
+    response = await fetch(baseUrl.replace(/\/+$/, "") + path, {
+      method:"POST", headers:{"Content-Type":"application/json", "X-Ward-Code":wardCode}, body:JSON.stringify(body),
+      signal:AbortSignal.timeout(timeoutMs)
+    });
+  } catch (error) {
+    throw new Error(error?.name === "TimeoutError" ? "The AI service took too long. Try again in a minute." : "The AI service could not be reached. Check the connection.");
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const reasons = {401:"The ward code was not accepted.", 403:"This page is not allowed to use the AI service.", 413:"The file is too large.", 429:"Too many requests. Wait a minute and try again."};
@@ -120,7 +127,7 @@ async function preparePhoto(file) {
 
 const wardCodeKey = "surgery-ai-ward-code";
 // hooks: {addLabCandidate(row), markAiDrafted(field)}
-export function bindAiDrafting(form, proxyUrl, hooks) {
+export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
   const area = document.getElementById("ai-drafting");
   if (!area) return;
   const get = id => document.getElementById(id);
@@ -134,6 +141,11 @@ export function bindAiDrafting(form, proxyUrl, hooks) {
     const code = codeInput.value.trim();
     if (code) localStorage.setItem(wardCodeKey, code); else localStorage.removeItem(wardCodeKey);
   };
+  if (freeTier) {
+    const warning = make("p", "Test mode: the AI service uses a free Gemini key, so Google may keep what is sent. Use fictional patients only.");
+    warning.style.cssText = "background:#fff1e6;border-left:4px solid #c2410c;padding:.5rem;font-weight:600";
+    status.before(warning);
+  }
   if (!proxyUrl) {
     status.textContent = "AI drafting is not switched on yet. It needs the shared AI service address in ai-config.js.";
     area.querySelectorAll("button, input, select, textarea").forEach(el => { el.disabled = true; });
@@ -146,7 +158,7 @@ export function bindAiDrafting(form, proxyUrl, hooks) {
   async function run(button, work) {
     if (!ready()) return;
     button.disabled = true;
-    status.textContent = "Working...";
+    status.textContent = "Working. This can take up to a minute...";
     try { await work(); }
     catch (error) { status.textContent = error.message || "Something went wrong."; }
     finally { button.disabled = false; }

@@ -3,7 +3,7 @@ import {masterParts, panels} from "./surgery-master.js";
 import {readPdf} from "./lab-pdf.js?v=layout-fix";
 import {checkBeforePrinting} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
-import {aiProxyUrl} from "./ai-config.js";
+import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -320,7 +320,7 @@ function setup() {
       dirty = true;
       renderPrep();
     }
-  });
+  }, aiFreeTier);
   document.getElementById("save-summary").onclick = () => {
     try {
       if (series.length && currentPatient() !== key(importedFor)) {
