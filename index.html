@@ -6,11 +6,17 @@
 <title>Surgery Ward Board</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./style.css">
-<script defer src="./board.js"></script>
-<header><h1>Surgery Ward Board</h1><p>Personal board � saved in this browser</p></header>
+<script defer src="./ward-workflow-v2.js"></script>
+<header><h1>Surgery Ward Board</h1><p>Personal board - saved in this browser</p></header>
 <main>
 <section>
 <h2>Ward list</h2>
+<p id="morning"></p>
+<button id="print" type="button">Ready to print</button>
+<button id="file" type="button">Awaiting filing</button>
+<button id="demo" class="secondary" type="button">Show fictional cases</button>
+<label>Find UHID <input id="search" type="search"></label>
+<label><span><input id="unchecked" type="checkbox"> Show only unchecked UHIDs</span></label>
 <form id="patients"><label>UHIDs <textarea name="ids" placeholder="One UHID per line" required></textarea></label><button>Add to ward</button></form>
 <p id="progress" role="status"></p>
 <div id="ward"></div>
@@ -27,7 +33,8 @@
 </form>
 </section>
 <section><h2>Pending and completed tasks</h2>
-<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="all">All</option></select></label>
+<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="all">All</option></select></label>
+<label>Filter tasks by UHID <input id="task-patient" type="search"></label>
 <div id="items"></div>
 </section>
 </main>
