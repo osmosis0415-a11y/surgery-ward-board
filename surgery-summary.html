@@ -2,8 +2,10 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Surgery Discharge Summary</title><link rel="stylesheet" href="./style.css">
+<meta name="theme-color" content="#133444">
+<script src="./theme.js"></script>
 <script src="./device-lock.js"></script>
-<style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.65rem}.fields label{min-width:0;align-content:start}.fields textarea{min-height:5rem}.summary-actions{display:flex;gap:.5rem;flex-wrap:wrap}.summary-toolbar{position:sticky;bottom:0;padding:.8rem;background:white;border-top:1px solid #bdd0db}@media print{.summary-toolbar{display:none}}</style>
+<style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.65rem}.fields label{min-width:0;align-content:start}.fields textarea{min-height:5rem}.summary-actions{display:flex;gap:.5rem;flex-wrap:wrap}</style>
 <script type="module" src="./surgery-summary.js?v=4"></script></head>
 <body><header><h1>Surgery Discharge Summary</h1><a href="./" style="color:white">Ward board</a> <a href="./discharge-practice.html" style="color:white">Practice cases</a></header>
 <main><p>Word draft using the Surgery unit master. Enter verified values from the file and use fictional details for the pilot.</p>
@@ -57,6 +59,7 @@
 <h3>Read a photo</h3>
 <label>Photo type <select id="ai-photo-kind"><option value="labs">Lab report</option><option value="drugs">Drug chart or order sheet</option></select></label>
 <label>Photo <input id="ai-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+<label>Top header blackout (<span id="ai-photo-blackout-value">15%</span>) <input id="ai-photo-blackout" type="range" min="0" max="40" step="1" value="15"></label>
 <div id="ai-photo-preview"></div>
 <label><span><input id="ai-photo-checked" type="checkbox"> No name, UHID or phone number is visible in the photo above.</span></label>
 <button type="button" id="ai-read-photo">Read photo</button>
@@ -65,5 +68,8 @@
 </details>
 <input type="hidden" name="aiDrafted">
 <div id="summary-fields"></div>
-<div class="summary-toolbar"><div id="precheck-results" hidden></div><div class="summary-actions"><button type="button" class="secondary" id="save-summary">Save draft on this device</button><button type="button" class="secondary" id="precheck">Check before printing</button><button>Download Word draft</button></div><p id="summary-status" role="status"></p></div>
-</form></main></body></html>
+<div class="summary-toolbar"><div id="print-fit" class="print-fit" role="status"></div><div id="precheck-results" hidden></div><div class="summary-actions"><button type="button" class="secondary" id="save-summary">Save draft on this device</button><button type="button" class="secondary" id="precheck">Check before printing</button><button>Download Word draft</button></div><p id="summary-status" role="status"></p></div>
+</form>
+<footer class="disclaimer">
+<p><strong>Clinical &amp; AI Disclosure:</strong> Documentation aid only — not a medical device. All lab values, clinical narratives, and AI-drafted text must be verified against the patient file and signed by the treating SR/consultant before issue.</p>
+</footer></main></body></html>

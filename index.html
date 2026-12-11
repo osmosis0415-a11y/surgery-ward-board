@@ -8,6 +8,7 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css">
+<script src="./theme.js"></script>
 <script src="./device-lock.js"></script>
 <script defer src="./stages.js"></script>
 <script defer src="./discharge-flow.js"></script>
@@ -74,8 +75,15 @@
 <button type="button" class="secondary" id="remove-pin" hidden>Remove PIN</button>
 </form>
 <p>Leaving a shared phone? Clear this device deletes the ward list, tasks, all discharge drafts, order photos, the PIN and any team-board sign-in stored in this browser.</p>
+<div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.6rem">
+<button type="button" class="secondary" id="export-board">Export board backup (JSON)</button>
+<label>Restore backup <input id="import-board" type="file" accept="application/json,.json"></label>
+</div>
 <button type="button" class="danger" id="clear-device">Clear this device</button>
 <p id="device-status" role="status"></p>
 </section>
+<footer class="disclaimer">
+<p><strong>Clinical &amp; Privacy Notice:</strong> Surgery Ward Board is an administrative ward-workflow and documentation aid for hospital staff — not a medical device and not a substitute for clinical judgement or hospital records. Personal board data and photos remain in this browser unless you explicitly use Team Board or AI Drafting.</p>
+</footer>
 </main>
 </html>

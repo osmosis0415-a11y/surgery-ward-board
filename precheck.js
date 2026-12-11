@@ -68,6 +68,34 @@ function mentioned(words, text) {
     : lower.includes(word));
 }
 
+const narrativeFields = [
+  "diagnosis","complaints","history","past","personal","family","exam",
+  "treatment","course","medicines","advice","followUp","otherLabs"
+];
+function wrappedLines(text, width = 88) {
+  const clean = String(text || "").trim();
+  if (!clean) return 0;
+  return clean.split(/\r?\n/).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.trim().length / width)), 0);
+}
+// Rough line-budget estimate for keeping the Surgery master on 2 pages (front and back).
+export function estimatePrintFit(fields = {}, series = []) {
+  let lines = 32;
+  for (const name of narrativeFields) lines += wrappedLines(fields[name]);
+  const extraRows = ["CBC","RFT","LFT"].reduce((sum, panel) => {
+    const count = series.filter(row => row.panel === panel).length;
+    return sum + Math.max(0, count - 1);
+  }, 0);
+  lines += extraRows * 1.6;
+  if (String(fields.oncologist || "").trim()) lines += 1.5;
+  if (String(fields.oncologySignoff || "").trim()) lines += 1.5;
+  const pages = Math.max(1, Math.round((lines / 46) * 10) / 10);
+  const overLimit = pages > 2;
+  const message = overLimit
+    ? "Estimated Word length is ~" + pages.toFixed(1) + " pages — may spill onto page 3. Trim long notes or older lab rows and check Word Print Preview to stay front-and-back."
+    : "Estimated Word length: ~" + pages.toFixed(1) + " / 2 pages (likely fits front-and-back; verify in Word Print Preview).";
+  return {pages, lines:Math.round(lines), overLimit, message};
+}
+
 // fields: form values (dates as yyyy-mm-dd). series: confirmed lab rows [{panel,date,values:{index:value}}].
 export function checkBeforePrinting(fields, series = []) {
   const warnings = [];
@@ -106,6 +134,8 @@ export function checkBeforePrinting(fields, series = []) {
         " (usual " + range.low + "-" + range.high + ") and is not mentioned in the course or history."});
     }
   }
+  const fit = estimatePrintFit(fields, series);
+  if (fit.overLimit) warnings.push({kind:"layout", text:fit.message});
   const aiFields = String(fields.aiDrafted || "").split(",").filter(Boolean);
   if (aiFields.length) {
     const labels = Object.fromEntries([...mandatoryFields, ["history","History of presenting illness"], ["past","Past history"],

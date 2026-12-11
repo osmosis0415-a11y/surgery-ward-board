@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {checkBeforePrinting, durations} from "../precheck.js";
+import {checkBeforePrinting, durations, estimatePrintFit} from "../precheck.js";
 
 const complete = {
   name:"FICTIONAL PATIENT", uhid:"DEMO-S07", ip:"DEMO-S07-IP", admit:"2026-01-01", discharge:"2026-01-06",
@@ -38,4 +38,23 @@ test("platelets in lakh and thousands are both read", () => {
   assert.equal(checkBeforePrinting(complete, rows("2.5 lakh")).length, 0);
   assert.equal(checkBeforePrinting(complete, rows("250 Thousands/cu.mm")).length, 0);
   assert.equal(checkBeforePrinting(complete, rows("90000")).length, 1);
+});
+test("estimatePrintFit detects 2-page overflow on long stays and surfaces layout warning", () => {
+  const shortFit = estimatePrintFit(complete, []);
+  assert.equal(shortFit.overLimit, false);
+  assert.ok(shortFit.pages <= 2);
+
+  const longCourse = Array.from({length: 45}, (_, i) => "Hospital day " + (i + 1) + ": detailed wound review, dressing change, serial lab assessment and surgical plan documented.").join("\n");
+  const manyLabs = Array.from({length: 6}, (_, i) => ({panel:"CBC", date:"2026-01-0" + (i + 1), values:{3:"12.5 g/dL"}}));
+  const longFit = estimatePrintFit({...complete, course:longCourse}, manyLabs);
+  assert.equal(longFit.overLimit, true);
+  assert.ok(longFit.pages > 2);
+  const warnings = checkBeforePrinting({...complete, course:longCourse}, manyLabs);
+  assert.ok(warnings.some(w => w.kind === "layout"));
+});
+test("abnormal lab warning handles missing date cleanly", () => {
+  const warnings = checkBeforePrinting(complete, [{panel:"RFT", date:"", values:{2:"2.4 mg/dL"}}]);
+  assert.equal(warnings.length, 1);
+  assert.doesNotMatch(warnings[0].text, / on  is /);
+  assert.match(warnings[0].text, /^Creatinine 2\.4 mg\/dL is high/);
 });

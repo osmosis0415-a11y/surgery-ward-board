@@ -137,6 +137,69 @@ async function start() {
       byId("team-tasks").scrollIntoView({block:"start"});
     };
   }
+  const teamDischargesBtn = byId("team-discharges");
+  if (teamDischargesBtn) {
+    teamDischargesBtn.onclick = () => {
+      const area = byId("team-discharge-list");
+      area.hidden = !area.hidden;
+      renderTeamDischarges();
+      if (!area.hidden) area.scrollIntoView({block:"nearest"});
+    };
+  }
+  async function startTeamDischarge(uhid) {
+    const existing = tasks.some(task => task.patient === uhid && task.kind === "Discharge" && task.stage < stages.Discharge.length - 1);
+    if (!existing) {
+      const now = new Date().toISOString();
+      await db.addDoc(collection("tasks"),{
+        patient:uhid, kind:"Discharge", detail:"", owner:"", due:"",
+        stage:0, verified:false, stageTimes:{"0":now}, ...updates()
+      });
+    }
+    const area = byId("team-discharge-list");
+    if (area) {
+      area.hidden = false;
+      renderTeamDischarges();
+      area.scrollIntoView({block:"nearest"});
+    }
+  }
+  function renderTeamDischarges() {
+    const flow = globalThis.DischargeFlow;
+    const btn = byId("team-discharges");
+    const medianEl = byId("team-discharge-median");
+    const area = byId("team-discharge-list");
+    if (!flow || !btn || !medianEl || !area) return;
+    const activeIds = new Set(patients.filter(p => p.active).map(p => p.uhid));
+    const normalized = tasks.map(t => ({...t, times:t.stageTimes || {}}));
+    const list = flow.dischargesToday(normalized.filter(t => !patients.length || activeIds.has(t.patient) || t.stage === stages.Discharge.length - 1));
+    const open = list.filter(entry => !entry.done);
+    btn.textContent = "Discharges today (" + open.length + ")";
+    const week = flow.weeklyMedian(normalized);
+    medianEl.textContent = week.count
+      ? "Last 7 days: median " + flow.formatMinutes(week.median) + " from discharge decision to bed free (" + week.count + " discharge" + (week.count === 1 ? "" : "s") + ")."
+      : "Last 7 days: no completed discharges yet. Use Start discharge on a patient to time decision to bed free.";
+    area.replaceChildren();
+    if (area.hidden) return;
+    if (!list.length) area.append(elem("p", "No discharges started today. Tap Start discharge on a patient when the decision is made."));
+    for (const entry of list) {
+      const row = elem("article");
+      if (!entry.done && entry.minutes > flow.LONG_WAIT) row.className = "late";
+      const text = elem("div");
+      text.append(elem("strong", entry.task.patient + " - " + entry.step),
+        elem("p", (entry.done ? "Bed freed " : "") + flow.formatMinutes(entry.minutes) + " since decision" +
+          (!entry.done && entry.minutes > flow.LONG_WAIT ? " - over 2 hours" : "")));
+      row.append(text);
+      if (!entry.done) {
+        const nextStage = entry.task.stage + 1;
+        const nextLabel = stages.Discharge[nextStage];
+        addButton(row, "Mark " + nextLabel.toLowerCase(), () => {
+          const times = flow.stampStage({times:entry.task.stageTimes}, nextStage);
+          const stageTimes = Object.fromEntries(Object.entries(times).map(([k,v]) => [String(k),v]));
+          return changeTask(entry.task, {stage:entry.task.stage, verified:entry.task.verified}, {stage:nextStage, verified:false, stageTimes});
+        });
+      }
+      area.append(row);
+    }
+  }
   function renderPatients() {
     const list = byId("patient-list");
     const selected = form.elements.patient.value;
@@ -153,6 +216,7 @@ async function start() {
       const checked = patient.checkedDay === dailyKey();
       addButton(card, checked ? "Checked today" : "Mark checked", () =>
         db.updateDoc(record("patients",patient.id),{checkedDay:checked ? "" : dailyKey(),...updates()}));
+      addButton(card, "Start discharge", () => startTeamDischarge(patient.uhid));
       addButton(card, "Archive patient", async () => {
         if (!confirm("Remove " + patient.uhid + " from the active ward list? Their tasks stay available.")) return;
         await db.updateDoc(record("patients",patient.id),{active:false,...updates()});
@@ -222,6 +286,7 @@ async function start() {
       list.append(card);
     }
     if (!visible.length) list.append(elem("p","No tasks in this view."));
+    renderTeamDischarges();
   }
   function renderMembers() {
     const list = byId("members");
@@ -245,7 +310,10 @@ async function start() {
     members = [];
     role = undefined;
     byId("team").hidden = true;
-    for (const id of ["patient-list","team-tasks","members"]) byId(id).replaceChildren();
+    for (const id of ["patient-list","team-tasks","members","team-discharge-list"]) {
+      const el = byId(id);
+      if (el) el.replaceChildren();
+    }
   }
   authApi.onAuthStateChanged(auth, user => {
     if (stopMembership) stopMembership();

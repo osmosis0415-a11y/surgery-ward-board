@@ -1,7 +1,7 @@
 import {bindSummaryWriter} from "./summary-writer.js";
 import {masterParts, panels} from "./surgery-master.js";
 import {readPdf} from "./lab-pdf.js?v=layout-fix";
-import {checkBeforePrinting} from "./precheck.js";
+import {checkBeforePrinting, estimatePrintFit} from "./precheck.js";
 import {bindAiDrafting} from "./ai-draft.js";
 import {aiProxyUrl, aiFreeTier} from "./ai-config.js";
 
@@ -216,6 +216,14 @@ function setup() {
       savedDrafts.append(item);
     }
     if (!keys.length) savedDrafts.append(make("p","Saved drafts will appear here."));
+    const fitBox = document.getElementById("print-fit");
+    if (fitBox) {
+      const manual = manualRows(fields);
+      const rows = [...series, ...(Array.isArray(manual) ? manual : [])];
+      const fit = estimatePrintFit(fields, rows);
+      fitBox.textContent = fit.message;
+      fitBox.className = fit.overLimit ? "print-fit warn" : "print-fit";
+    }
   }
   let dirty = false;
   form.addEventListener("input", event => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {scrubText, groundSections, labRowsFromExtract, treatmentFromDrugs} from "../ai-draft.js";
+import {scrubText, groundSections, labRowsFromExtract, treatmentFromDrugs, clampBlackout} from "../ai-draft.js";
 
 test("names, IDs, phones and Aadhaar-like numbers are removed before sending", () => {
   const out = scrubText("Ramesh Kumar UHID: AB12345 IP-778, call 98450 12345, aadhaar 1234 5678 9012, Hb 9.2",
@@ -54,4 +54,10 @@ test("lab photo date parsing accepts ISO dates and rejects invalid calendar date
   ]});
   assert.equal(invalid.dated, false);
   assert.equal(invalid.rows[0].date, "");
+});
+test("clampBlackout keeps photo header redaction within 0-40% with 15% default", () => {
+  assert.equal(clampBlackout(22), 22);
+  assert.equal(clampBlackout(-5), 0);
+  assert.equal(clampBlackout(90), 40);
+  assert.equal(clampBlackout("bad"), 15);
 });

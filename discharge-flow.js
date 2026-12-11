@@ -53,5 +53,50 @@
     if (!times[stage]) times[stage] = at;
     return times;
   }
-  globalThis.DischargeFlow = {dischargesToday, weeklyMedian, median, formatMinutes, stampStage, LONG_WAIT:120};
+  // Validate and normalise an exported personal board JSON backup before restoring.
+  function validateBoardBackup(raw) {
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.patients) || !Array.isArray(raw.tasks)) {
+      throw new Error("Backup file is not a valid Surgery Ward Board export.");
+    }
+    const stages = globalThis.WARD_STAGES;
+    const seen = new Map();
+    for (const item of raw.patients) {
+      const id = String(item?.id || "").trim().toUpperCase();
+      if (!/^[A-Z0-9-]{2,32}$/.test(id)) continue;
+      seen.set(id, {
+        id,
+        active: Boolean(item.active),
+        checked: typeof item.checked === "string" ? item.checked.slice(0, 12) : ""
+      });
+    }
+    const tasks = [];
+    for (const item of raw.tasks) {
+      const patient = String(item?.patient || "").trim().toUpperCase();
+      const kind = String(item?.kind || "");
+      if (!/^[A-Z0-9-]{2,32}$/.test(patient) || !Object.hasOwn(stages, kind)) continue;
+      if (!seen.has(patient)) seen.set(patient, {id:patient, active:false, checked:""});
+      const maxStage = stages[kind].length - 1;
+      const stageNum = Number(item.stage);
+      const stage = Number.isInteger(stageNum) ? Math.min(maxStage, Math.max(0, stageNum)) : 0;
+      const clean = {
+        patient, kind,
+        detail: String(item.detail || "").slice(0, 500),
+        owner: String(item.owner || "").slice(0, 120),
+        due: String(item.due || "").slice(0, 30),
+        stage,
+        verified: kind === "Discharge" ? false : Boolean(item.verified && stage === maxStage),
+        updated: typeof item.updated === "string" ? item.updated.slice(0, 40) : new Date().toISOString()
+      };
+      if (kind === "Discharge" && item.times && typeof item.times === "object") {
+        const times = {};
+        for (const [k, v] of Object.entries(item.times)) {
+          if (/^[0-5]$/.test(k) && typeof v === "string" && v.length <= 40) times[k] = v;
+        }
+        if (Object.keys(times).length) clean.times = times;
+      }
+      tasks.push(clean);
+    }
+    return {patients:[...seen.values()], tasks};
+  }
+  globalThis.DischargeFlow = {dischargesToday, weeklyMedian, median, formatMinutes, stampStage, validateBoardBackup, LONG_WAIT:120};
 })();

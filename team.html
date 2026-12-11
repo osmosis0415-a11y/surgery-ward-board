@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Surgery Team Board</title>
+<meta name="theme-color" content="#133444">
 <link rel="stylesheet" href="./style.css">
+<script src="./theme.js"></script>
 <script src="./device-lock.js"></script>
 <script src="./stages.js"></script>
 <script src="./discharge-flow.js"></script>
@@ -24,7 +26,9 @@
 </section>
 <button id="sign-out" type="button" hidden>Sign out</button>
 <div id="team" hidden>
-<section><h2>Today</h2><button type="button" id="queue-print">Ready to print</button> <button type="button" id="queue-file">Awaiting filing</button> <button type="button" id="queue-pre-op">Pre-op pending</button> <button type="button" id="queue-verify">Done, awaiting PG review</button> <button type="button" id="queue-discharge">Discharges in progress</button></section>
+<section><h2>Today</h2><button type="button" id="queue-print">Ready to print</button> <button type="button" id="queue-file">Awaiting filing</button> <button type="button" id="queue-pre-op">Pre-op pending</button> <button type="button" id="queue-verify">Done, awaiting PG review</button> <button type="button" id="queue-discharge">Discharges in progress</button> <button type="button" id="team-discharges">Discharges today</button>
+<p id="team-discharge-median" class="note"></p>
+<div id="team-discharge-list" hidden></div></section>
 <section><h2>Ward patients</h2>
 <form id="patient-form"><label>UHID <input name="uhid" required pattern="[A-Za-z0-9-]{2,32}"></label><button>Add patient</button></form>
 <p id="ward-count"></p><label>Find UHID <input id="patient-search" type="search"></label>
@@ -46,6 +50,9 @@
 <label>Role <select name="role"><option value="intern">Intern</option><option value="pg">PG</option></select></label>
 <button>Add to invite list</button></form><div id="members"></div></section>
 </div>
+<footer class="disclaimer">
+<p><strong>Clinical &amp; Privacy Notice:</strong> Invite-only ward coordination tool for hospital staff — not a medical device. Use UHIDs only; do not enter patient names or phone numbers into shared tasks.</p>
+</footer>
 </main>
 </body>
 </html>
