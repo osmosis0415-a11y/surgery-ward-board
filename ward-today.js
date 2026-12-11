@@ -1,6 +1,5 @@
 "use strict";
-const demoMode = document.body.dataset.mode === "demo";
-const storageKey = demoMode ? "surgery-ward-demo-v1" : "surgery-ward-board-v1";
+const storageKey = "surgery-ward-board-v1";
 const stages = globalThis.WARD_STAGES;
 const byId = id => document.getElementById(id);
 const make = (tag, value) => {
@@ -61,42 +60,6 @@ function showTab(name) {
 }
 for (const btn of tabButtons) btn.onclick = () => showTab(btn.dataset.tab);
 
-function addDemoCases() {
-  const demoCases = [
-    {id:"DEMO-001", kind:"Investigation", detail:"CBC report ready to print", stage:5},
-    {id:"DEMO-002", kind:"Consent", detail:"Signed consent collected and awaiting filing", stage:2},
-    {id:"DEMO-003", kind:"Dressing", detail:"Dressing due on evening rounds", stage:0}
-  ];
-  for (const demo of demoCases) {
-    const existing = state.patients.find(patient => patient.id === demo.id);
-    if (existing) {
-      existing.active = true;
-      continue;
-    }
-    state.patients.push({id:demo.id, active:true, checked:""});
-    state.tasks.push({
-      patient:demo.id, kind:demo.kind, detail:demo.detail, stage:demo.stage,
-      owner:"", due:"", verified:false, updated:new Date().toISOString()
-    });
-  }
-  if (demoMode) {
-    const examples = [
-      ["DEMO-001","Investigation","Second report printed and awaiting filing",6,"Demo PG"],
-      ["DEMO-002","Radiology","Collect the film and file the report",1,"Demo intern"],
-      ["DEMO-002","Specialty fitness","Medicine fitness reviewed and awaiting filing",1,"Demo PG"],
-      ["DEMO-002","PAE","Review the PAE sheet in the patient file",1,"Demo PG"],
-      ["DEMO-002","OT list","Draft next day's list for senior review",0,"Demo PG"],
-      ["DEMO-002","OT material","Collect the materials already ordered",1,"Demo intern"],
-      ["DEMO-003","Discharge summary","Draft ready for SR take-home prescription",1,"Demo PG"]
-    ];
-    for (const [patient,kind,detail,stage,owner] of examples) {
-      if (state.tasks.some(task => task.patient === patient && task.detail === detail)) continue;
-      state.tasks.push({patient,kind,detail,stage,owner,due:"",verified:false,updated:new Date().toISOString()});
-    }
-  }
-  state.demoPatientsAdded = true;
-  persist();
-}
 function removeDemoCases() {
   const isDemo = id => /^DEMO-/i.test(id || "");
   state.patients = state.patients.filter(patient => !isDemo(patient.id));
@@ -108,9 +71,7 @@ function migrateTasks() {
   }
 }
 migrateTasks();
-if (demoMode) {
-  if (!state.demoPatientsAdded) addDemoCases();
-} else if (!state.demoCleanupDone) {
+if (!state.demoCleanupDone) {
   removeDemoCases();
   state.demoCleanupDone = true;
   persist();
@@ -412,11 +373,6 @@ byId("filter").onchange = renderTasks;
 byId("task-patient").oninput = renderTasks;
 byId("search").oninput = render;
 byId("unchecked").onchange = render;
-byId("demo").onclick = () => {
-  if (!demoMode) { window.location.href = "./demo.html"; return; }
-  addDemoCases();
-  render();
-};
 const onboardingAdd = byId("onboarding-add");
 if (onboardingAdd) {
   onboardingAdd.onclick = () => {
@@ -424,27 +380,11 @@ if (onboardingAdd) {
     byId("patients").elements.ids.focus();
   };
 }
-const onboardingDemo = byId("onboarding-demo");
-if (onboardingDemo) onboardingDemo.onclick = () => { window.location.href = "./demo.html"; };
 byId("discharges").onclick = () => {
   const area = byId("discharge-list");
   if (area.hidden) showDischarges();
   else { area.hidden = true; renderDischarges(); }
 };
-if (demoMode) {
-  byId("reset-demo").onclick = () => {
-    if (!confirm("Reset the fictional board to its starting state?")) return;
-    state.patients = [];
-    state.tasks = [];
-    addDemoCases();
-    byId("search").value = "";
-    byId("unchecked").checked = false;
-    byId("task-patient").value = "";
-    byId("filter").value = "pending";
-    render();
-    showToast("Demo board reset.");
-  };
-}
 for (const filter of ["print", "file", "preparation", "dressing"]) {
   byId(filter).onclick = () => openQueue(filter);
 }
@@ -457,7 +397,7 @@ byId("today-unchecked").onclick = () => {
 };
 const exportBtn = byId("export-board");
 const importInput = byId("import-board");
-if (!demoMode && exportBtn && importInput) {
+if (exportBtn && importInput) {
   const deviceStatus = byId("device-status");
   exportBtn.onclick = () => {
     const payload = {version:1, exportedAt:new Date().toISOString(), patients:state.patients, tasks:state.tasks};
@@ -496,4 +436,4 @@ if (!demoMode && exportBtn && importInput) {
   };
 }
 render();
-if (!demoMode && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.warn);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.warn);

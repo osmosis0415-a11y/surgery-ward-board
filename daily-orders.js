@@ -12,8 +12,7 @@ const ordersDate = document.getElementById("orders-date");
 const ordersList = document.getElementById("orders-list");
 const ordersStatus = document.getElementById("orders-status");
 const previews = [];
-const isDemo = document.body.dataset.mode === "demo";
-const dbName = isDemo ? "surgery-orders-demo" : "surgery-orders-personal";
+const dbName = "surgery-orders-personal";
 const openOrders = new Promise((resolve,reject) => {
   const request = indexedDB.open(dbName,1);
   request.onupgradeneeded = () => {

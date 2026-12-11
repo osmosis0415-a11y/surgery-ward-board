@@ -1,7 +1,7 @@
 // Network first, so pages update as soon as they are online; the cache is used when the ward has no signal.
-const cacheName = "surgery-ward-board-v7";
+const cacheName = "surgery-ward-board-v8";
 const paths = [
-  "./", "./index.html", "./demo.html", "./team.html", "./surgery-summary.html", "./discharge-practice.html",
+  "./", "./index.html", "./team.html", "./surgery-summary.html", "./discharge-practice.html",
   "./style.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png",
   "./stages.js", "./discharge-flow.js", "./theme.js", "./device-lock.js", "./ward-today.js", "./daily-orders.js",
   "./team-workflow-v2.js", "./firebase-config.js", "./surgery-summary.js", "./surgery-master.js", "./surgery-chips.js", "./precheck.js",
