@@ -11,10 +11,11 @@ const aliases = {
 };
 const unitPattern = /^(?:Thousands\s*\/\s*cu\s*\.?\s*mm|mil\s*\/\s*cu\s*\.?\s*mm|mg\s*\/\s*dL|g\s*\/\s*dL|gm%|mmol\s*\/\s*L|mEq\s*\/\s*L|IU\s*\/\s*L|U\s*\/\s*L|%)(?=\s|$)/i;
 export function parseReport(text) {
+  text = text.replace(/\(\s*BLOOD\s*\)/gi,"(BLOOD)");
   const draws = [...text.matchAll(/\bCollected\s+on\s*:\s*(\d{2})[\/-](\d{2})[\/-](\d{4})(?:\s*\/\s*(\d{2}:\d{2}))?/gi)];
   const distinctDraws = new Set(draws.map(match => match.slice(1).join("/")));
-  const distinctIPs = new Set([...text.matchAll(/\bIP\s*(?:NO\.?|NUMBER)\s*:\s*((?:IP\s*)?[A-Z0-9-]+)\b/gi)].map(match => match[1].toUpperCase().replace(/\s+/g,"")));
-  const distinctUHIDs = new Set([...text.matchAll(/\bUHID(?:\s*(?:NO\.?|NUMBER))?\s*:\s*([A-Z0-9-]+)\b/gi)].map(match => match[1].toUpperCase()));
+  const distinctIPs = new Set([...text.matchAll(/\bIP\s*(?:NO\.?|NUMBER)[ \t]*:[ \t]*((?:IP[ \t]*)*[A-Z]*[0-9][A-Z0-9-]*)\b/gi)].map(match => match[1].toUpperCase().replace(/\s+/g,"")));
+  const distinctUHIDs = new Set([...text.matchAll(/\bUHID(?:\s*(?:NO\.?|NUMBER))?[ \t]*:[ \t]*([A-Z0-9-]+)\b/gi)].map(match => match[1].toUpperCase()));
   if (distinctDraws.size > 1 || distinctIPs.size > 1 || distinctUHIDs.size > 1) return {rows:[],ambiguous:1};
   const collected = draws[0];
   let date = "";
@@ -23,8 +24,8 @@ export function parseReport(text) {
     const time = new Date(iso);
     if (!Number.isNaN(time.getTime()) && time.toISOString().slice(0,10) === iso) date = iso;
   }
-  const uhid = text.match(/\bUHID(?:\s*(?:NO\.?|NUMBER))?\s*:\s*([A-Z0-9-]+)\b/i)?.[1] || "";
-  const ip = text.match(/\bIP\s*(?:NO\.?|NUMBER)\s*:\s*((?:IP\s*)?[A-Z0-9-]+)\b/i)?.[1] || "";
+  const uhid = text.match(/\bUHID(?:\s*(?:NO\.?|NUMBER))?[ \t]*:[ \t]*([A-Z0-9-]+)\b/i)?.[1] || "";
+  const ip = text.match(/\bIP\s*(?:NO\.?|NUMBER)[ \t]*:[ \t]*((?:IP[ \t]*)*[A-Z]*[0-9][A-Z0-9-]*)\b/i)?.[1] || "";
   const groups = new Map();
   const seen = new Map();
   const ambiguous = new Set();
@@ -49,16 +50,26 @@ export function parseReport(text) {
   }
   return {uhid,ip,rows:[...groups.values()].filter(group=>Object.keys(group.values).length),ambiguous:ambiguous.size};
 }
-function pageText(items) {
-  const lines = new Map();
-  for (const item of items) {
-    if (!item.str || !item.transform) continue;
-    const y = Math.round(item.transform[5] / 3) * 3;
-    if (!lines.has(y)) lines.set(y,[]);
-    lines.get(y).push({x:item.transform[4],text:item.str});
+export function pageText(items) {
+  const positioned = items.filter(item => item.str?.trim() && item.transform).map(item => ({
+    x:item.transform[4], y:item.transform[5], text:item.str.trim()
+  })).sort((a,b)=>b.y-a.y);
+  const lines = [];
+  for (const item of positioned) {
+    const line = lines.at(-1);
+    if (line && line.y - item.y <= 3.2) line.items.push(item);
+    else lines.push({y:item.y,items:[item]});
   }
-  return [...lines.entries()].sort((a,b)=>b[0]-a[0])
-    .map(([,row])=>row.sort((a,b)=>a.x-b.x).map(item=>item.text).join(" ")).join("\n");
+  for (let i=0;i<lines.length-1;i++) {
+    const line = lines[i], following = lines[i+1];
+    const split = line.items.find(item=>/^Thousands\s*\/\s*cu$/i.test(item.text));
+    if (!split || line.y - following.y > 18) continue;
+    const tail = following.items.find(item=>Math.abs(item.x-split.x)<5 && /^\.?\s*mm$/i.test(item.text));
+    if (!tail) continue;
+    split.text += tail.text.startsWith(".") ? tail.text : "." + tail.text;
+    following.items = following.items.filter(item=>item!==tail);
+  }
+  return lines.map(line=>line.items.sort((a,b)=>a.x-b.x).map(item=>item.text).join(" ")).join("\n");
 }
 let engine;
 async function pdfEngine() {
