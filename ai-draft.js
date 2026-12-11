@@ -48,11 +48,18 @@ export function groundSections(sections, inputUsed) {
   return {kept, dropped};
 }
 
+function validIso(y, m, d) {
+  const iso = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  const parsed = new Date(iso + "T00:00:00Z");
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === iso ? iso : "";
+}
 function isoFromRaw(raw) {
-  const match = String(raw || "").match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
-  if (!match) return "";
-  const [, d, m, y] = match;
-  return y + "-" + m.padStart(2, "0") + "-" + d.padStart(2, "0");
+  const text = String(raw || "");
+  const isoMatch = text.match(/\b(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})\b/);
+  if (isoMatch) return validIso(isoMatch[1], isoMatch[2], isoMatch[3]);
+  const dmyMatch = text.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/);
+  if (!dmyMatch) return "";
+  return validIso(dmyMatch[3], dmyMatch[2], dmyMatch[1]);
 }
 // Lab photo result -> candidate rows for the existing review-and-confirm step.
 export function labRowsFromExtract(response) {
@@ -113,16 +120,21 @@ const toBase64 = blob => new Promise((resolve, reject) => {
 // Downscale to 1800 px and black out the top 12% (the name strip) before a photo leaves the phone.
 async function preparePhoto(file) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const context = canvas.getContext("2d");
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#000";
-  context.fillRect(0, 0, canvas.width, Math.round(canvas.height * 0.12));
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
-  return {blob, url:URL.createObjectURL(blob)};
+  try {
+    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext("2d");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, canvas.width, Math.round(canvas.height * 0.12));
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) throw new Error("Could not prepare that photo.");
+    return {blob, url:URL.createObjectURL(blob)};
+  } finally {
+    bitmap.close();
+  }
 }
 
 const wardCodeKey = "surgery-ai-ward-code";
@@ -187,7 +199,7 @@ export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
         target.dispatchEvent(new Event("input", {bubbles:true}));
         hooks.markAiDrafted(section.target);
         card.remove();
-        status.textContent = "Added. AI text is listed in Check before printing until the draft is saved and reviewed.";
+        status.textContent = "Added. AI-drafted fields stay listed in Check before printing as a reminder to check them against the chart.";
       };
       card.append(label, apply);
       results.append(card);
@@ -215,14 +227,16 @@ export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
       recorder = new MediaRecorder(stream);
       chunks = [];
       recorder.ondataavailable = event => chunks.push(event.data);
-      recorder.onstop = () => run(recordButton, async () => {
+      recorder.onstop = () => {
         stream.getTracks().forEach(track => track.stop());
         recordButton.textContent = "Record dictation";
-        const blob = new Blob(chunks, {type:recorder.mimeType || "audio/webm"});
-        const response = await call("/v1/transcribe", {audio_b64:await toBase64(blob), mime_type:blob.type.split(";")[0]});
-        transcript.value = scrubText(response.transcript, fields());
-        status.textContent = "Check the transcript, correct it, then tap Draft sections.";
-      });
+        run(recordButton, async () => {
+          const blob = new Blob(chunks, {type:recorder.mimeType || "audio/webm"});
+          const response = await call("/v1/transcribe", {audio_b64:await toBase64(blob), mime_type:blob.type.split(";")[0]});
+          transcript.value = scrubText(response.transcript, fields());
+          status.textContent = "Check the transcript, correct it, then tap Draft sections.";
+        });
+      };
       recorder.start();
       recordButton.textContent = "Stop recording";
       status.textContent = "Recording. Do not say the patient's name, UHID or phone number.";
@@ -235,6 +249,7 @@ export function bindAiDrafting(form, proxyUrl, hooks, freeTier = false) {
   const photoInput = get("ai-photo");
   const preview = get("ai-photo-preview");
   let prepared;
+  window.addEventListener("pagehide", () => { if (prepared) URL.revokeObjectURL(prepared.url); });
   photoInput.onchange = async () => {
     if (prepared) URL.revokeObjectURL(prepared.url);
     prepared = undefined;
