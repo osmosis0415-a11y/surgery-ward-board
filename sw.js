@@ -1,5 +1,5 @@
-const cacheName = "surgery-ward-board-v2";
-const paths = ["./", "./index.html", "./style.css", "./ward-workflow-v2.js", "./manifest.webmanifest"];
+const cacheName = "surgery-ward-board-v3";
+const paths = ["./", "./index.html", "./style.css", "./ward-today.js", "./manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(paths)));
 });
