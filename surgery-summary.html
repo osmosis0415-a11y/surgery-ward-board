@@ -3,9 +3,21 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Surgery Discharge Summary</title><link rel="stylesheet" href="./style.css">
 <style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.65rem}.fields label{min-width:0;align-content:start}.fields textarea{min-height:5rem}.summary-actions{display:flex;gap:.5rem;flex-wrap:wrap}.summary-toolbar{position:sticky;bottom:0;padding:.8rem;background:white;border-top:1px solid #bdd0db}@media print{.summary-toolbar{display:none}}</style>
-<script type="module" src="./surgery-summary.js"></script></head>
+<script type="module" src="./surgery-summary.js?v=lab-pdfs"></script></head>
 <body><header><h1>Surgery Discharge Summary</h1><a href="./" style="color:white">Ward board</a></header>
 <main><p>Word draft using the Surgery unit master. Enter verified values from the file and use fictional details for the pilot.</p>
-<form id="summary" style="display:block"><div id="summary-fields"></div>
+<form id="summary" style="display:block">
+<section>
+<h2>Lab report PDFs</h2>
+<label>Select report PDFs <input id="lab-pdfs" type="file" accept="application/pdf,.pdf" multiple></label>
+<button type="button" id="import-labs">Review PDFs</button>
+<label>Panel <select id="lab-panel"><option>CBC</option><option>RFT</option><option>LFT</option></select></label>
+<button type="button" class="secondary" id="add-lab-row">Add another dated row manually</button>
+<p id="report-status" role="status"></p>
+<div id="report-review"></div>
+<h3>Confirmed rows</h3>
+<div id="confirmed-labs"></div>
+</section>
+<div id="summary-fields"></div>
 <div class="summary-toolbar"><div class="summary-actions"><button type="button" class="secondary" id="save-summary">Save draft on this device</button><button>Download Word draft</button></div><p id="summary-status" role="status"></p></div>
 </form></main></body></html>
