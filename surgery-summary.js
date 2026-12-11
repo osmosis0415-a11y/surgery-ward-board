@@ -1,5 +1,5 @@
 import {masterParts, panels} from "./surgery-master.js";
-import {readPdf} from "./lab-pdf.js";
+import {readPdf} from "./lab-pdf.js?v=layout-fix";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -149,7 +149,7 @@ function setup() {
   const sourceUrls = [];
   let importedFor = series.length ? draft.uhid || draft.ip : "";
   const key = value => String(value || "").trim().toUpperCase().replace(/\s+/g,"");
-  const ipKey = value => key(value).replace(/^IP(?=\d)/,"");
+  const ipKey = value => key(value).replace(/^(?:IP)+(?=\d)/,"");
   const currentPatient = () => {
     const fields = form.elements;
     return key(fields.namedItem("uhid").value) || key(fields.namedItem("ip").value);
