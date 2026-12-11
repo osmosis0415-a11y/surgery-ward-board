@@ -19,6 +19,23 @@ const make = (tag, value) => {
 };
 const day = () => new Date().toLocaleDateString("en-CA");
 const state = JSON.parse(localStorage.getItem(storageKey) || '{"patients":[],"tasks":[]}');
+if (!state.demoPatientsAdded) {
+  const demoCases = [
+    {id:"DEMO-001", kind:"Investigation", detail:"CBC report ready to print", stage:5},
+    {id:"DEMO-002", kind:"Consent", detail:"Signed consent collected and awaiting filing", stage:2},
+    {id:"DEMO-003", kind:"Dressing", detail:"Dressing due on evening rounds", stage:0}
+  ];
+  for (const demo of demoCases) {
+    if (state.patients.some(patient => patient.id === demo.id)) continue;
+    state.patients.push({id:demo.id, active:true, checked:""});
+    state.tasks.push({
+      patient:demo.id, kind:demo.kind, detail:demo.detail, stage:demo.stage,
+      owner:"", due:"", verified:false, updated:new Date().toISOString()
+    });
+  }
+  state.demoPatientsAdded = true;
+  localStorage.setItem(storageKey, JSON.stringify(state));
+}
 function save() {
   localStorage.setItem(storageKey, JSON.stringify(state));
   render();
