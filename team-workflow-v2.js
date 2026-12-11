@@ -1,0 +1,275 @@
+import {firebaseConfig, wardId} from "./firebase-config.js";
+
+const byId = id => document.getElementById(id);
+const status = message => { byId("status").textContent = message; };
+const stages = {
+  Investigation:["To bill","Billed","Request written","At ward","Collected","Reported","Printed","Filed"],
+  Radiology:["Requested","Report available","Film and report filed"],
+  "Specialty fitness":["Requested","Reviewed","Filed"],
+  PAE:["Preparation pending","Ready for review","PAE checked in file"],
+  Consent:["Awaiting signature","Signed","Collected","Filed"],
+  Dressing:["Pending","Done"],
+  "OT list":["Draft","Reviewed","Printed","Signed","Submitted"],
+  "OT material":["To order","Ordered","Collected"],
+  "Discharge summary":["Planned","Draft","SR prescription added","Signed"]
+};
+function elem(tag, text) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function addButton(parent, label, action) {
+  const btn = elem("button", label);
+  btn.type = "button";
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { await action(); }
+    catch (err) { showError(err); }
+    finally { btn.disabled = false; }
+  };
+  parent.append(btn);
+}
+function bind(form, action) {
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try { await action(Object.fromEntries(new FormData(form))); }
+    catch (err) { showError(err); }
+    finally { submit.disabled = false; }
+  };
+}
+function showError(err) {
+  status("Could not complete the action" + (err.code ? " (" + err.code + ")." : "."));
+}
+function dailyKey() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Asia/Kolkata", year:"numeric", month:"2-digit", day:"2-digit"
+  }).format(new Date());
+}
+function visibleTask(task, view, email) {
+  const done = task.stage === stages[task.kind].length - 1;
+  if (view === "all") return true;
+  if (view === "mine") return task.owner === email && !task.verified;
+  if (view === "print") return task.kind === "Investigation" && task.stage === 5;
+  if (view === "file") return task.kind === "Investigation" && task.stage === 6;
+  if (view === "pre-op") return ["PAE", "Consent", "OT list", "OT material", "Radiology", "Specialty fitness"].includes(task.kind) && !done;
+  if (view === "verify") return done && !task.verified;
+  return !done;
+}
+async function start() {
+  if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+    status("Team sync is awaiting Firebase setup. Use the personal board for fictional practice.");
+    return;
+  }
+  const sdk = "https://www.gstatic.com/firebasejs/11.10.0/";
+  const [app, authApi, db] = await Promise.all([
+    import(sdk + "firebase-app.js"), import(sdk + "firebase-auth.js"), import(sdk + "firebase-firestore.js")
+  ]);
+  const auth = authApi.getAuth(app.initializeApp(firebaseConfig));
+  await authApi.setPersistence(auth, authApi.browserSessionPersistence);
+  const store = db.getFirestore(auth.app);
+  const collection = name => db.collection(store, "wards", wardId, name);
+  const record = (name, id) => db.doc(collection(name), id);
+  let actor, role, stopMembership;
+  let boardListeners = [];
+  let patients = [], tasks = [], members = [];
+  const updates = () => ({updatedBy:actor.email, updatedAt:db.serverTimestamp()});
+  async function changeTask(task, expected, changes) {
+    const ref = record("tasks",task.id);
+    const completed = await db.runTransaction(store, async txn => {
+      const current = await txn.get(ref);
+      const data = current.data();
+      if (!data || Object.keys(expected).some(key => expected[key] !== data[key])) return false;
+      txn.update(ref,{...changes,...updates()});
+      return true;
+    });
+    status(completed ? "Task updated." : "Someone updated this task. Check its latest status and try again.");
+  }
+  const form = byId("team-task");
+  for (const kind of Object.keys(stages)) form.elements.kind.add(new Option(kind,kind));
+
+  const authForm = byId("sign-in");
+  bind(authForm, async ({email,password}) => {
+    await authApi.signInWithEmailAndPassword(auth,email.trim().toLowerCase(),password);
+    authForm.reset();
+  });
+  byId("sign-up").onclick = async () => {
+    if (!authForm.reportValidity()) return;
+    try {
+      const {email,password} = Object.fromEntries(new FormData(authForm));
+      const result = await authApi.createUserWithEmailAndPassword(auth,email.trim().toLowerCase(),password);
+      await authApi.sendEmailVerification(result.user);
+      authForm.reset();
+      await authApi.signOut(auth);
+      status("Check your email for the verification link, then sign in.");
+    } catch (err) { showError(err); }
+  };
+  byId("sign-out").onclick = () => authApi.signOut(auth).catch(showError);
+  bind(byId("patient-form"), async ({uhid}) => {
+    const id = uhid.trim().toUpperCase();
+    await db.runTransaction(store, async txn => {
+      const ref = record("patients",id);
+      const saved = await txn.get(ref);
+      if (!saved.exists()) txn.set(ref,{uhid:id,active:true,checkedDay:"",...updates()});
+      else if (!saved.data().active) txn.update(ref,{active:true,...updates()});
+    });
+    byId("patient-form").reset();
+  });
+  bind(form, async fields => {
+    const owner = fields.owner.trim().toLowerCase();
+    if (owner && !members.some(member => member.id === owner)) {
+      status("Use an invited member's email or leave assignment blank.");
+      return;
+    }
+    await db.addDoc(collection("tasks"),{...fields,owner,stage:0,verified:false,...updates()});
+    form.reset();
+  });
+  bind(byId("invite"), async fields => {
+    const email = fields.email.trim().toLowerCase();
+    await db.setDoc(record("members",email),{role:fields.role,invitedBy:actor.email,invitedAt:db.serverTimestamp()});
+    byId("invite").reset();
+    status("Account allowed. The team member can verify their email and sign in.");
+  });
+  byId("task-view").onchange = renderTasks;
+  byId("task-search").oninput = renderTasks;
+  byId("patient-search").oninput = renderPatients;
+  for (const view of ["print","file","pre-op","verify"]) {
+    byId("queue-" + view).onclick = () => {
+      byId("task-view").value = view;
+      byId("task-search").value = "";
+      renderTasks();
+      byId("team-tasks").scrollIntoView({block:"start"});
+    };
+  }
+  function renderPatients() {
+    const list = byId("patient-list");
+    const selected = form.elements.patient.value;
+    const active = patients.filter(p => p.active);
+    list.replaceChildren();
+    form.elements.patient.replaceChildren(...active.map(p => new Option(p.uhid,p.uhid)));
+    if (active.some(p => p.uhid === selected)) form.elements.patient.value = selected;
+    form.querySelector("button").disabled = !active.length;
+    const filter = byId("patient-search").value.trim().toUpperCase();
+    byId("ward-count").textContent = active.filter(p => p.checkedDay === dailyKey()).length + " of " + active.length + " UHIDs checked today";
+    for (const patient of active.filter(p => p.uhid.includes(filter))) {
+      const card = elem("article");
+      card.append(elem("strong",patient.uhid));
+      const checked = patient.checkedDay === dailyKey();
+      addButton(card, checked ? "Checked today" : "Mark checked", () =>
+        db.updateDoc(record("patients",patient.id),{checkedDay:checked ? "" : dailyKey(),...updates()}));
+      list.append(card);
+    }
+  }
+  function renderTasks() {
+    const list = byId("team-tasks");
+    const view = byId("task-view").value;
+    list.replaceChildren();
+    if (!actor) return;
+    const query = byId("task-search").value.trim().toUpperCase();
+    const labels = {print:"Ready to print",file:"Awaiting filing","pre-op":"Pre-op pending",verify:"Done, awaiting PG review"};
+    for (const [queue,label] of Object.entries(labels)) {
+      const count = tasks.filter(task => visibleTask(task,queue,actor.email)).length;
+      byId("queue-" + queue).textContent = label + " (" + count + ")" + (queue === "print" && count ? " - about " + count * 4 + " min" : "");
+    }
+    const visible = tasks.filter(task => task.patient.includes(query) && visibleTask(task,view,actor.email));
+    visible.sort((a,b) => (a.due || "9999").localeCompare(b.due || "9999"));
+    for (const task of visible) {
+      const options = stages[task.kind];
+      const card = elem("article");
+      const details = elem("div");
+      details.append(elem("strong",task.patient + " - " + task.kind),
+        elem("p",[task.detail,task.owner || "Unassigned",task.due && "Due " + task.due.replace("T"," ")].filter(Boolean).join(" - ")),
+        elem("p","Updated by " + task.updatedBy));
+      card.append(details);
+      const select = elem("select");
+      select.setAttribute("aria-label","Status for " + task.patient + " " + task.kind);
+      options.forEach((option,index) => select.add(new Option(option,index)));
+      select.value = task.stage;
+      select.onchange = async () => {
+        select.disabled = true;
+        try { await changeTask(task,{stage:task.stage,verified:task.verified},{stage:Number(select.value),verified:false}); }
+        catch (err) { showError(err); }
+        finally { renderTasks(); }
+      };
+      card.append(select);
+      const owner = elem("select");
+      owner.setAttribute("aria-label","Assignee for " + task.patient + " " + task.kind);
+      owner.add(new Option("Anyone on shift",""));
+      if (task.owner && !members.some(member => member.id === task.owner)) owner.add(new Option(task.owner,task.owner));
+      for (const member of members) owner.add(new Option(member.id,member.id));
+      owner.value = task.owner;
+      card.append(owner);
+      addButton(card,"Assign / hand over",() => changeTask(task,{owner:task.owner},{owner:owner.value}));
+      if (!task.owner) addButton(card,"Pick up",() => changeTask(task,{owner:""},{owner:actor.email}));
+      if (task.verified) card.append(elem("strong","PG verified"));
+      else if (role === "pg" && task.stage === options.length - 1) {
+        addButton(card,"Verify",() => changeTask(task,{stage:task.stage,verified:false},{verified:true}));
+      }
+      list.append(card);
+    }
+    if (!visible.length) list.append(elem("p","No tasks in this view."));
+  }
+  function renderMembers() {
+    const list = byId("members");
+    list.replaceChildren();
+    for (const member of members) {
+      const row = elem("article");
+      row.append(elem("strong",member.id + " - " + member.role));
+      if (role === "pg" && member.id !== actor.email) {
+        addButton(row,"Remove access",async () => {
+          if (confirm("Remove ward access for " + member.id + "?")) await db.deleteDoc(record("members",member.id));
+        });
+      }
+      list.append(row);
+    }
+  }
+  function clearBoard() {
+    boardListeners.forEach(stop => stop());
+    boardListeners = [];
+    patients = [];
+    tasks = [];
+    members = [];
+    role = undefined;
+    byId("team").hidden = true;
+    for (const id of ["patient-list","team-tasks","members"]) byId(id).replaceChildren();
+  }
+  authApi.onAuthStateChanged(auth, user => {
+    if (stopMembership) stopMembership();
+    stopMembership = undefined;
+    clearBoard();
+    actor = user;
+    byId("auth").hidden = Boolean(user);
+    byId("sign-out").hidden = !user;
+    if (!user) return status("Sign in with the email invited to your ward.");
+    if (!user.emailVerified) return status("Verify your email, then sign out and sign back in.");
+    status("Checking ward access.");
+    const error = err => {
+      if (actor?.uid !== user.uid) return;
+      clearBoard();
+      if (err.code === "permission-denied") status("This email does not currently have ward access.");
+      else showError(err);
+    };
+    function listen(name, handler) {
+      boardListeners.push(db.onSnapshot(collection(name), snapshot => {
+        if (actor?.uid === user.uid && role) handler(snapshot.docs.map(x => ({...x.data(),id:x.id})));
+      }, error));
+    }
+    stopMembership = db.onSnapshot(record("members",user.email), snap => {
+      if (actor?.uid !== user.uid) return;
+      if (!snap.exists()) {
+        clearBoard();
+        return status("This email does not currently have ward access.");
+      }
+      role = snap.data().role;
+      byId("invite").elements.role.querySelector('[value="pg"]').disabled = role !== "pg";
+      if (boardListeners.length) { renderMembers(); renderTasks(); return; }
+      byId("team").hidden = false;
+      status("Connected to the Surgery team board.");
+      listen("patients", data => {patients = data; renderPatients();});
+      listen("tasks", data => {tasks = data; renderTasks();});
+      listen("members", data => {members = data; renderMembers(); renderTasks();});
+    }, error);
+  });
+}
+start().catch(showError);
