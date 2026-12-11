@@ -12,7 +12,11 @@ const openOrders = new Promise((resolve,reject) => {
   request.onupgradeneeded = () => {
     request.result.createObjectStore("photos",{keyPath:"id",autoIncrement:true}).createIndex("date","date");
   };
-  request.onsuccess = () => resolve(request.result);
+  request.onsuccess = () => {
+    // Let "Clear this device" delete the database while this page is open.
+    request.result.onversionchange = () => request.result.close();
+    resolve(request.result);
+  };
   request.onerror = () => reject(request.error);
 });
 function selectedDay() {
@@ -26,6 +30,26 @@ async function photoTransaction(mode, work) {
     tx.oncomplete = () => resolve(request?.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
+  });
+}
+// Order-sheet photos show patient details, so they are kept for 3 days only.
+const keepDays = 3;
+function cutoffDay() {
+  const today = new Date(selectedDay() + "T00:00:00Z");
+  today.setUTCDate(today.getUTCDate() - keepDays);
+  return today.toISOString().slice(0,10);
+}
+async function deleteOldPhotos() {
+  const cutoff = cutoffDay();
+  return photoTransaction("readwrite",store => {
+    const request = store.index("date").openCursor(IDBKeyRange.upperBound(cutoff,true));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      cursor.delete();
+      cursor.continue();
+    };
+    return null;
   });
 }
 let renderCount = 0;
@@ -95,6 +119,7 @@ ordersForm.onsubmit = async event => {
   } catch { ordersStatus.textContent = "Could not save the photos on this device."; }
   finally { submit.disabled = false; }
 };
-showOrderPhotos().catch(() => {
+ordersDate.min = cutoffDay();
+deleteOldPhotos().catch(console.warn).then(showOrderPhotos).catch(() => {
   ordersStatus.textContent = "Photo storage is unavailable in this browser.";
 });

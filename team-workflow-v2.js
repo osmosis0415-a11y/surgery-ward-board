@@ -2,17 +2,8 @@ import {firebaseConfig, wardId} from "./firebase-config.js";
 
 const byId = id => document.getElementById(id);
 const status = message => { byId("status").textContent = message; };
-const stages = {
-  Investigation:["To bill","Billed","Request written","At ward","Collected","Reported","Printed","Filed"],
-  Radiology:["Requested","Report available","Film and report filed"],
-  "Specialty fitness":["Requested","Reviewed","Filed"],
-  PAE:["Preparation pending","Ready for review","PAE checked in file"],
-  Consent:["Awaiting signature","Signed","Collected","Filed"],
-  Dressing:["Pending","Done"],
-  "OT list":["Draft","Reviewed","Printed","Signed","Submitted"],
-  "OT material":["To order","Ordered","Collected"],
-  "Discharge summary":["Planned","Draft","SR prescription added","Signed"]
-};
+// Shared with the personal board and firestore.rules. See stages.js.
+const stages = globalThis.WARD_STAGES;
 function elem(tag, text) {
   const el = document.createElement(tag);
   if (text !== undefined) el.textContent = text;
@@ -54,7 +45,8 @@ function visibleTask(task, view, email) {
   if (view === "print") return task.kind === "Investigation" && task.stage === 5;
   if (view === "file") return task.kind === "Investigation" && task.stage === 6;
   if (view === "pre-op") return ["PAE", "Consent", "OT list", "OT material", "Radiology", "Specialty fitness"].includes(task.kind) && !done;
-  if (view === "verify") return done && !task.verified;
+  if (view === "verify") return done && !task.verified && task.kind !== "Discharge";
+  if (view === "discharge") return task.kind === "Discharge" && !done;
   return !done;
 }
 async function start() {
@@ -67,7 +59,7 @@ async function start() {
     import(sdk + "firebase-app.js"), import(sdk + "firebase-auth.js"), import(sdk + "firebase-firestore.js")
   ]);
   const auth = authApi.getAuth(app.initializeApp(firebaseConfig));
-  await authApi.setPersistence(auth, authApi.browserSessionPersistence);
+  await authApi.setPersistence(auth, authApi.browserLocalPersistence);
   const store = db.getFirestore(auth.app);
   const collection = name => db.collection(store, "wards", wardId, name);
   const record = (name, id) => db.doc(collection(name), id);
@@ -122,7 +114,9 @@ async function start() {
       status("Use an invited member's email or leave assignment blank.");
       return;
     }
-    await db.addDoc(collection("tasks"),{...fields,owner,stage:0,verified:false,...updates()});
+    const task = {...fields,owner,stage:0,verified:false,...updates()};
+    if (task.kind === "Discharge") task.stageTimes = {"0":new Date().toISOString()};
+    await db.addDoc(collection("tasks"),task);
     form.reset();
   });
   bind(byId("invite"), async fields => {
@@ -134,7 +128,7 @@ async function start() {
   byId("task-view").onchange = renderTasks;
   byId("task-search").oninput = renderTasks;
   byId("patient-search").oninput = renderPatients;
-  for (const view of ["print","file","pre-op","verify"]) {
+  for (const view of ["print","file","pre-op","verify","discharge"]) {
     byId("queue-" + view).onclick = () => {
       byId("task-view").value = view;
       byId("task-search").value = "";
@@ -167,7 +161,7 @@ async function start() {
     list.replaceChildren();
     if (!actor) return;
     const query = byId("task-search").value.trim().toUpperCase();
-    const labels = {print:"Ready to print",file:"Awaiting filing","pre-op":"Pre-op pending",verify:"Done, awaiting PG review"};
+    const labels = {print:"Ready to print",file:"Awaiting filing","pre-op":"Pre-op pending",verify:"Done, awaiting PG review",discharge:"Discharges in progress"};
     for (const [queue,label] of Object.entries(labels)) {
       const count = tasks.filter(task => visibleTask(task,queue,actor.email)).length;
       byId("queue-" + queue).textContent = label + " (" + count + ")" + (queue === "print" && count ? " - about " + count * 4 + " min" : "");
@@ -188,7 +182,13 @@ async function start() {
       select.value = task.stage;
       select.onchange = async () => {
         select.disabled = true;
-        try { await changeTask(task,{stage:task.stage,verified:task.verified},{stage:Number(select.value),verified:false}); }
+        const stage = Number(select.value);
+        const changes = {stage,verified:false};
+        if (task.kind === "Discharge") {
+          const times = globalThis.DischargeFlow.stampStage({times:task.stageTimes},stage);
+          changes.stageTimes = Object.fromEntries(Object.entries(times).map(([k,v]) => [String(k),v]));
+        }
+        try { await changeTask(task,{stage:task.stage,verified:task.verified},changes); }
         catch (err) { showError(err); }
         finally { renderTasks(); }
       };
@@ -202,8 +202,13 @@ async function start() {
       card.append(owner);
       addButton(card,"Assign / hand over",() => changeTask(task,{owner:task.owner},{owner:owner.value}));
       if (!task.owner) addButton(card,"Pick up",() => changeTask(task,{owner:""},{owner:actor.email}));
+      if (task.kind === "Discharge" && task.stageTimes) {
+        const steps = Object.entries(task.stageTimes).sort((a,b) => a[0] - b[0])
+          .map(([stage,at]) => options[stage] + " " + new Date(at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}));
+        details.append(elem("p",steps.join(" - ")));
+      }
       if (task.verified) card.append(elem("strong","PG verified"));
-      else if (role === "pg" && task.stage === options.length - 1) {
+      else if (role === "pg" && task.stage === options.length - 1 && task.kind !== "Discharge") {
         addButton(card,"Verify",() => changeTask(task,{stage:task.stage,verified:false},{verified:true}));
       }
       list.append(card);
@@ -262,7 +267,8 @@ async function start() {
         return status("This email does not currently have ward access.");
       }
       role = snap.data().role;
-      byId("invite").elements.role.querySelector('[value="pg"]').disabled = role !== "pg";
+      // Only a PG can invite members (firestore.rules enforces this too).
+      byId("invite").hidden = role !== "pg";
       if (boardListeners.length) { renderMembers(); renderTasks(); return; }
       byId("team").hidden = false;
       status("Connected to the Surgery team board.");

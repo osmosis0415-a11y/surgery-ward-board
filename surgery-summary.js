@@ -1,6 +1,7 @@
 import {bindSummaryWriter} from "./summary-writer.js";
 import {masterParts, panels} from "./surgery-master.js";
 import {readPdf} from "./lab-pdf.js?v=layout-fix";
+import {checkBeforePrinting} from "./precheck.js";
 
 const encoder = new TextEncoder();
 function crc32(bytes) {
@@ -47,8 +48,20 @@ function replaceFields(content, values) {
 function wordDate(iso) {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? iso.split("-").reverse().join("/") : "";
 }
+const paragraph = text => new RegExp("<w:p\\b(?:(?!</w:p>)[\\s\\S])*?" + text + "[\\s\\S]*?</w:p>");
+// Small fixes to the master layout: a FAMILY HISTORY heading, and no radiation oncology lines when unused.
+export function adjustMaster(master, values) {
+  let content = master.replace('<w:t xml:space="preserve">{{family}}</w:t>',
+    '<w:t xml:space="preserve">FAMILY HISTORY: </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Helvetica Neue" w:cs="Helvetica Neue" w:eastAsia="Helvetica Neue" w:hAnsi="Helvetica Neue"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">{{family}}</w:t>');
+  // The heading run copies the bold style of PERSONAL HISTORY.
+  content = content.replace(/(<w:r\b[^>]*><w:rPr>)((?:(?!<\/w:rPr>)[\s\S])*?)(<\/w:rPr><w:t xml:space="preserve">FAMILY HISTORY: )/,
+    (_, open, props, close) => open + (props.includes("<w:b ") ? props : props.replace("<w:sz ", '<w:b w:val="1"/><w:bCs w:val="1"/><w:sz ')) + close);
+  if (!String(values.oncologist || "").trim()) content = content.replace(paragraph("ADMITTING RADIATION ONCOLOGIST"), "");
+  if (!String(values.oncologySignoff || "").trim()) content = content.replace(paragraph("SIGNATURE OF RADIATION ONCOLOGIST"), "");
+  return content;
+}
 export function fillMaster(values, series = []) {
-  const master = masterParts["word/document.xml"];
+  const master = adjustMaster(masterParts["word/document.xml"], values);
   let content = master.replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, row => {
     const panel = row.match(/\{\{(CBC|RFT|LFT)0\}\}/)?.[1];
     if (!panel) return row;
@@ -328,27 +341,71 @@ function setup() {
       messages.textContent = "Restore the original identifier or open a new draft before exporting.";
       return;
     }
-    const manual = [];
-    for (const [panel,columns] of Object.entries(panels)) {
-      const values = Object.fromEntries(columns.slice(1).map((_,index)=>[index+1,data[panel+(index+1)].trim()]).filter(([,result])=>result));
-      if (!Object.keys(values).length) continue;
-      const date = data[panel + "0"];
-      if (!date) {
-        messages.textContent = "Enter a collection date for the manual " + panel + " row.";
-        return;
-      }
-      manual.push({panel,date,time:"",values});
-    }
+    const manual = manualRows(data);
+    if (typeof manual === "string") { messages.textContent = manual; return; }
+    const fileId = String(data.uhid || data.ip || "draft").trim().toUpperCase().replace(/[^A-Z0-9-]+/g,"-");
+    const fileName = "discharge-" + fileId + "-" + new Date().toLocaleDateString("en-CA") + ".docx";
     for (const name of ["admit","discharge","CBC0","RFT0","LFT0"]) {
       if (data[name]) data[name] = data[name].split("-").reverse().join("/");
     }
     const url = URL.createObjectURL(fillMaster(data,[...series,...manual]));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "surgery-discharge-draft.docx";
+    link.download = fileName;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url),1000);
-    messages.textContent = "Word draft downloaded. Check both sides in Word Print Preview after review.";
+    messages.textContent = "Word draft downloaded as " + fileName + ". Check both sides in Word Print Preview after review.";
+    offerDelete();
+  };
+  // Patient names should not stay on shared phones once the Word file is out.
+  function offerDelete() {
+    const savedKey = openedKey || patientKey(Object.fromEntries(new FormData(form)));
+    if (!savedKey || !localStorage.getItem(draftPrefix + savedKey)) return;
+    const remove = make("button","Delete this draft from the phone");
+    remove.type = "button";
+    remove.className = "danger";
+    remove.onclick = () => {
+      if (!confirm("Delete the saved draft for " + savedKey.replace(":"," ") + " from this device? Keep the downloaded Word file safe first.")) return;
+      localStorage.removeItem(draftPrefix + savedKey);
+      if (patientKey(readJson(legacyDraftKey)) === savedKey) localStorage.removeItem(legacyDraftKey);
+      dirty = false;
+      sessionStorage.setItem("surgery-summary-open-key","new");
+      location.reload();
+    };
+    messages.append(document.createElement("br"),remove);
+  }
+  function manualRows(data) {
+    const manual = [];
+    for (const [panel,columns] of Object.entries(panels)) {
+      const values = Object.fromEntries(columns.slice(1).map((_,index)=>[index+1,String(data[panel+(index+1)] || "").trim()]).filter(([,result])=>result));
+      if (!Object.keys(values).length) continue;
+      const date = data[panel + "0"];
+      if (!date) return "Enter a collection date for the manual " + panel + " row.";
+      manual.push({panel,date,time:"",values});
+    }
+    return manual;
+  }
+  document.getElementById("precheck").onclick = () => {
+    const data = Object.fromEntries(new FormData(form));
+    const manual = manualRows(data);
+    const rows = [...series,...(Array.isArray(manual) ? manual : [])];
+    const warnings = checkBeforePrinting(data,rows);
+    if (typeof manual === "string") warnings.unshift({kind:"labs",text:manual});
+    const area = document.getElementById("precheck-results");
+    area.replaceChildren();
+    area.hidden = false;
+    area.append(make("p",warnings.length
+      ? warnings.length + " thing" + (warnings.length === 1 ? "" : "s") + " to check before printing. These are warnings only; nothing has been changed."
+      : "No problems found by the automatic checks. Still read the whole summary before printing."));
+    const list = make("ul");
+    list.className = "precheck-list";
+    for (const warning of warnings) list.append(make("li",warning.text));
+    if (warnings.length) area.append(list);
+    const hide = make("button","Hide warnings");
+    hide.type = "button";
+    hide.className = "secondary";
+    hide.onclick = () => { area.hidden = true; };
+    area.append(hide);
   };
 }
 if (typeof document !== "undefined" && document.getElementById("summary")) setup();

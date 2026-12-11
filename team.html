@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Surgery Team Board</title>
 <link rel="stylesheet" href="./style.css">
-<script type="module" src="./team-workflow-v2.js"></script>
+<script src="./device-lock.js"></script>
+<script src="./stages.js"></script>
+<script src="./discharge-flow.js"></script>
+<script type="module" src="./team-workflow-v2.js?v=4"></script>
 </head>
 <body>
 <header><h1>Surgery Team Board</h1><a href="./" style="color:white">Personal board</a> <a href="./demo.html" style="color:white">Try the demo</a></header>
@@ -21,7 +24,7 @@
 </section>
 <button id="sign-out" type="button" hidden>Sign out</button>
 <div id="team" hidden>
-<section><h2>Today</h2><button type="button" id="queue-print">Ready to print</button> <button type="button" id="queue-file">Awaiting filing</button> <button type="button" id="queue-pre-op">Pre-op pending</button> <button type="button" id="queue-verify">Done, awaiting PG review</button></section>
+<section><h2>Today</h2><button type="button" id="queue-print">Ready to print</button> <button type="button" id="queue-file">Awaiting filing</button> <button type="button" id="queue-pre-op">Pre-op pending</button> <button type="button" id="queue-verify">Done, awaiting PG review</button> <button type="button" id="queue-discharge">Discharges in progress</button></section>
 <section><h2>Ward patients</h2>
 <form id="patient-form"><label>UHID <input name="uhid" required pattern="[A-Za-z0-9-]{2,32}"></label><button>Add patient</button></form>
 <p id="ward-count"></p><label>Find UHID <input id="patient-search" type="search"></label>
@@ -35,10 +38,10 @@
 <label>Due <input name="due" type="datetime-local"></label><button>Add task</button>
 </form></section>
 <section><h2>Tasks</h2>
-<label>View <select id="task-view"><option value="ward">Ward pending</option><option value="mine">My Work</option><option value="print">Ready to print</option><option value="file">Awaiting filing</option><option value="pre-op">Pre-op pending</option><option value="verify">Done, awaiting PG review</option><option value="all">All tasks</option></select></label>
+<label>View <select id="task-view"><option value="ward">Ward pending</option><option value="mine">My Work</option><option value="print">Ready to print</option><option value="file">Awaiting filing</option><option value="pre-op">Pre-op pending</option><option value="verify">Done, awaiting PG review</option><option value="discharge">Discharges in progress</option><option value="all">All tasks</option></select></label>
 <label>Filter tasks by UHID <input id="task-search" type="search"></label>
 <div id="team-tasks"></div></section>
-<section><h2>Ward access</h2><form id="invite">
+<section><h2>Ward access</h2><p>Only a PG can invite team members.</p><form id="invite" hidden>
 <label>Email <input name="email" type="email" required></label>
 <label>Role <select name="role"><option value="intern">Intern</option><option value="pg">PG</option></select></label>
 <button>Add to invite list</button></form><div id="members"></div></section>

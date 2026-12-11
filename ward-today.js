@@ -1,17 +1,7 @@
 "use strict";
 const demoMode = document.body.dataset.mode === "demo";
 const storageKey = demoMode ? "surgery-ward-demo-v1" : "surgery-ward-board-v1";
-const stages = {
-  Investigation: ["To bill", "Billed", "Request written", "At ward", "Collected", "Reported", "Printed", "Filed"],
-  Radiology: ["Requested", "Report available", "Film and report filed"],
-  "Specialty fitness": ["Requested", "Reviewed", "Filed"],
-  PAE: ["Preparation pending", "Ready for review", "PAE verified in file"],
-  Consent: ["Awaiting signature", "Signed", "Collected", "Filed"],
-  Dressing: ["Pending", "Done", "Verified"],
-  "OT list": ["Draft", "Reviewed", "Printed", "Signed", "Submitted"],
-  "OT material": ["To order", "Ordered", "Collected"],
-  "Discharge summary": ["Planned", "Draft", "SR prescription added", "Signed by SR and consultant"]
-};
+const stages = globalThis.WARD_STAGES;
 const byId = id => document.getElementById(id);
 const make = (tag, value) => {
   const node = document.createElement(tag);
@@ -56,7 +46,26 @@ function addDemoCases() {
   state.demoPatientsAdded = true;
   localStorage.setItem(storageKey, JSON.stringify(state));
 }
-if (!state.demoPatientsAdded) addDemoCases();
+// The real board never gets the fictional DEMO cases. Remove any that older versions added.
+function removeDemoCases() {
+  const isDemo = id => /^DEMO-/i.test(id || "");
+  state.patients = state.patients.filter(patient => !isDemo(patient.id));
+  state.tasks = state.tasks.filter(task => !isDemo(task.patient));
+}
+// Dressing now ends at "Done"; the PG verifies it like other tasks. Convert old "Verified" stages.
+function migrateTasks() {
+  for (const task of state.tasks) {
+    if (task.kind === "Dressing" && task.stage > 1) Object.assign(task, {stage:1, verified:true});
+  }
+}
+migrateTasks();
+if (demoMode) {
+  if (!state.demoPatientsAdded) addDemoCases();
+} else if (!state.demoCleanupDone) {
+  removeDemoCases();
+  state.demoCleanupDone = true;
+  localStorage.setItem(storageKey, JSON.stringify(state));
+}
 function save() {
   localStorage.setItem(storageKey, JSON.stringify(state));
   render();
@@ -90,13 +99,60 @@ taskForm.onsubmit = event => {
   event.preventDefault();
   const fields = Object.fromEntries(new FormData(taskForm));
   if (!state.patients.some(item => item.id === fields.patient && item.active)) return;
-  state.tasks.push({...fields, stage:0, verified:false, updated:new Date().toISOString()});
+  const now = new Date().toISOString();
+  const task = {...fields, stage:0, verified:false, updated:now};
+  if (task.kind === "Discharge") task.times = {0:now};
+  state.tasks.push(task);
   taskForm.reset();
   save();
 };
+function startDischarge(patientId) {
+  if (state.tasks.some(task => task.patient === patientId && task.kind === "Discharge" && !complete(task))) {
+    showDischarges();
+    return;
+  }
+  const now = new Date().toISOString();
+  state.tasks.push({patient:patientId, kind:"Discharge", detail:"", owner:"", due:"", stage:0, verified:false, updated:now, times:{0:now}});
+  save();
+  showDischarges();
+}
+function renderDischarges() {
+  const flow = globalThis.DischargeFlow;
+  const list = flow.dischargesToday(state.tasks);
+  const open = list.filter(entry => !entry.done);
+  byId("discharges").textContent = "Discharges today (" + open.length + ")";
+  const week = flow.weeklyMedian(state.tasks);
+  byId("discharge-median").textContent = week.count
+    ? "Last 7 days: median " + flow.formatMinutes(week.median) + " from discharge decision to bed free (" + week.count + " discharge" + (week.count === 1 ? "" : "s") + ")."
+    : "Last 7 days: no completed discharges yet. Use Start discharge on a patient to time decision to bed free.";
+  const area = byId("discharge-list");
+  area.replaceChildren();
+  if (area.hidden) return;
+  if (!list.length) area.append(make("p", "No discharges started today. Tap Start discharge on a patient when the decision is made."));
+  for (const entry of list) {
+    const row = make("article");
+    if (!entry.done && entry.minutes > flow.LONG_WAIT) row.className = "late";
+    const text = make("div");
+    text.append(make("strong", entry.task.patient + "  -  " + entry.step),
+      make("p", (entry.done ? "Bed freed " : "") + flow.formatMinutes(entry.minutes) + " since decision" +
+        (!entry.done && entry.minutes > flow.LONG_WAIT ? "  -  over 2 hours" : "")));
+    row.append(text);
+    if (!entry.done) {
+      const next = stages.Discharge[entry.task.stage + 1];
+      button(row, "Mark " + next.toLowerCase(), () => update(entry.task, {stage:entry.task.stage + 1, verified:false}));
+    }
+    area.append(row);
+  }
+}
+function showDischarges() {
+  byId("discharge-list").hidden = false;
+  renderDischarges();
+  byId("discharge-list").scrollIntoView({block:"nearest"});
+}
 const queues = {
   preparation: item => ["PAE", "Consent", "OT list", "OT material", "Radiology", "Specialty fitness"].includes(item.kind) && !complete(item),
-  dressing: item => item.kind === "Dressing" && item.stage === 1
+  dressing: item => item.kind === "Dressing" && item.stage === 1 && !item.verified,
+  discharge: item => item.kind === "Discharge" && !complete(item)
 };
 function openQueue(filter) {
   byId("filter").value = filter;
@@ -137,6 +193,7 @@ function render() {
       renderTasks();
       byId("items").scrollIntoView({block:"start"});
     }, true);
+    button(row, "Start discharge", () => startDischarge(patient.id), true);
     button(row, "Discharge draft", () => {
       sessionStorage.setItem("surgery-summary-uhid", patient.id);
       window.location.href = "./surgery-summary.html";
@@ -148,10 +205,12 @@ function render() {
     }, true);
     ward.append(row);
   }
+  renderDischarges();
   renderTasks();
 }
 const complete = item => item.stage === stages[item.kind].length - 1;
 function update(item, fields) {
+  if (item.kind === "Discharge" && fields.stage !== undefined) fields.times = globalThis.DischargeFlow.stampStage(item, fields.stage);
   Object.assign(item, fields, {updated:new Date().toISOString()});
   save();
 }
@@ -167,7 +226,7 @@ function renderTasks() {
     if (filter === "print") return item.kind === "Investigation" && item.stage === 5;
     if (filter === "file") return item.kind === "Investigation" && item.stage === 6;
     if (filter === "pending") return !complete(item);
-    return complete(item) && !item.verified && stages[item.kind].at(-1) !== "Verified";
+    return complete(item) && !item.verified && item.kind !== "Discharge";
   });
   visible.sort((a,b) => (a.due || "\uffff").localeCompare(b.due || "\uffff"));
   if (!visible.length) area.append(make("p", "No tasks in this view."));
@@ -176,6 +235,11 @@ function renderTasks() {
     const text = make("div");
     text.append(make("strong", item.patient + "  -  " + item.kind),
       make("p", [item.detail, item.owner || "Unassigned", item.due && ("Due " + item.due.replace("T", " "))].filter(Boolean).join("  -  ")));
+    if (item.kind === "Discharge" && item.times) {
+      const steps = Object.entries(item.times).sort((a,b) => a[0] - b[0])
+        .map(([stage, at]) => stages.Discharge[stage] + " " + new Date(at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}));
+      text.append(make("p", steps.join("  -  ")));
+    }
     row.append(text);
     const select = make("select");
     select.setAttribute("aria-label", "Status for " + item.patient + " " + item.kind);
@@ -190,7 +254,7 @@ function renderTasks() {
         const owner = prompt("Incoming team member. Leave blank for anyone to pick up.", item.owner);
         if (owner !== null) update(item,{owner:owner.trim()});
       }, true);
-    } else if (stages[item.kind].at(-1) !== "Verified") {
+    } else if (item.kind !== "Discharge") {
       button(row, item.verified ? "Verified  -  undo" : "Mark verified", () => update(item,{verified:!item.verified}), true);
     }
     area.append(row);
@@ -200,7 +264,16 @@ byId("filter").onchange = renderTasks;
 byId("task-patient").oninput = renderTasks;
 byId("search").oninput = render;
 byId("unchecked").onchange = render;
-byId("demo").onclick = () => { addDemoCases(); render(); };
+byId("demo").onclick = () => {
+  if (!demoMode) { window.location.href = "./demo.html"; return; }
+  addDemoCases();
+  render();
+};
+byId("discharges").onclick = () => {
+  const area = byId("discharge-list");
+  if (area.hidden) showDischarges();
+  else { area.hidden = true; renderDischarges(); }
+};
 if (demoMode) {
   byId("reset-demo").onclick = () => {
     if (!confirm("Reset the fictional board to its starting state?")) return;
@@ -224,4 +297,4 @@ byId("today-unchecked").onclick = () => {
   byId("ward").scrollIntoView({block:"start"});
 };
 render();
-if (!demoMode && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=3").catch(console.warn);
+if (!demoMode && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(console.warn);
