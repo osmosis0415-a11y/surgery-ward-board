@@ -1,75 +1,152 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Surgery Discharge Summary</title><link rel="stylesheet" href="./style.css">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#133444">
+<title>Surgery Discharge Summary</title>
+<link rel="stylesheet" href="./style.css">
 <script src="./theme.js"></script>
 <script src="./device-lock.js"></script>
-<style>.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.65rem}.fields label{min-width:0;align-content:start}.fields textarea{min-height:5rem}.summary-actions{display:flex;gap:.5rem;flex-wrap:wrap}</style>
-<script type="module" src="./surgery-summary.js?v=4"></script></head>
-<body><header><h1>Surgery Discharge Summary</h1><a href="./" style="color:white">Ward board</a> <a href="./discharge-practice.html" style="color:white">Practice cases</a></header>
-<main><p>Word draft using the Surgery unit master. Enter verified values from the file and use fictional details for the pilot.</p>
+<script type="module" src="./surgery-summary.js?v=5"></script>
+</head>
+<body>
+<header>
+  <h1>Surgery Discharge Summary</h1>
+  <p>Exact Surgery unit Word master — verify every value before printing</p>
+  <nav class="header-nav">
+    <a href="./">Ward board</a>
+    <a href="./demo.html">Ward demo</a>
+    <a href="./discharge-practice.html">Practice cases</a>
+  </nav>
+</header>
+<main class="wide">
 <form id="summary" style="display:block">
-<section><h2>Discharge preparation</h2>
-<p>Start the draft when discharge is planned. Save patient details, history, and confirmed labs, then reopen it after the SR review.</p>
-<ul id="prep-status"></ul>
-<button type="button" class="secondary" id="new-prep">New preparation draft</button>
-<h3>Saved drafts on this device</h3><div id="prep-drafts" class="summary-actions"></div>
-</section>
-<section>
-<h2>Lab report PDFs</h2>
-<label>Select report PDFs <input id="lab-pdfs" type="file" accept="application/pdf,.pdf" multiple></label>
-<button type="button" id="import-labs">Review PDFs</button>
-<label>Panel <select id="lab-panel"><option>CBC</option><option>RFT</option><option>LFT</option></select></label>
-<button type="button" class="secondary" id="add-lab-row">Add another dated row manually</button>
-<p id="report-status" role="status"></p>
-<div id="report-review"></div>
-<h3>Confirmed rows</h3>
-<div id="confirmed-labs"></div>
-</section>
-<details>
-<summary><strong>Write a summary draft from notes</strong></summary>
-<section>
-<p>Use short notes from the chart. The writer can also use the presenting complaints, admission date, and discharge condition you entered elsewhere on this form.</p>
-<div class="fields">
-<label>Relevant history from the admission notes<textarea name="writerAdmission" placeholder="Duration, progression, and relevant history"></textarea></label>
-<label>Procedure actually performed<input name="writerProcedure" type="text"></label>
-<label>Procedure date, if documented<input name="writerProcedureDate" type="date"></label>
-<label>Key hospital events in order<textarea name="writerEvents" placeholder="Operation, recovery, treatment changes, or other documented events"></textarea></label>
-<label>Advice confirmed by the treating team<textarea name="writerAdvice" placeholder="One instruction per line"></textarea></label>
-</div>
-<button id="write-summary" type="button">Write draft</button>
-<p id="write-status" role="status"></p><div id="write-results"></div>
-</section>
-</details>
-<details id="ai-drafting">
-<summary><strong>AI drafting (Gemini)</strong></summary>
-<section>
-<p>The AI only drafts. Names and IDs are removed before anything is sent, unclear values are left blank, and you check every word before it goes into the summary.</p>
-<p id="ai-status" role="status"></p>
-<label>Ward code <input id="ai-ward-code" type="password" autocomplete="off"></label>
-<h3>Dictate</h3>
-<p>Speak in Kannada, Hindi or English. Don't say the patient's name, UHID or phone number.</p>
-<button type="button" id="ai-record">Record dictation</button>
-<label>Transcript (edit before drafting) <textarea id="ai-transcript"></textarea></label>
-<button type="button" id="ai-dictation-sections">Draft sections from transcript</button>
-<h3>Tidy rough notes</h3>
-<label>Rough notes <textarea id="ai-notes" placeholder="Short notes from the chart"></textarea></label>
-<button type="button" id="ai-cleanup">Draft sections from notes</button>
-<h3>Read a photo</h3>
-<label>Photo type <select id="ai-photo-kind"><option value="labs">Lab report</option><option value="drugs">Drug chart or order sheet</option></select></label>
-<label>Photo <input id="ai-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
-<label>Top header blackout (<span id="ai-photo-blackout-value">15%</span>) <input id="ai-photo-blackout" type="range" min="0" max="40" step="1" value="15"></label>
-<div id="ai-photo-preview"></div>
-<label><span><input id="ai-photo-checked" type="checkbox"> No name, UHID or phone number is visible in the photo above.</span></label>
-<button type="button" id="ai-read-photo">Read photo</button>
-<div id="ai-results"></div>
-</section>
-</details>
-<input type="hidden" name="aiDrafted">
-<div id="summary-fields"></div>
-<div class="summary-toolbar"><div id="print-fit" class="print-fit" role="status"></div><div id="precheck-results" hidden></div><div class="summary-actions"><button type="button" class="secondary" id="save-summary">Save draft on this device</button><button type="button" class="secondary" id="precheck">Check before printing</button><button>Download Word draft</button></div><p id="summary-status" role="status"></p></div>
+  <section style="padding:.8rem 1rem">
+    <div class="summary-actions" style="justify-content:space-between;margin-bottom:.45rem">
+      <strong style="font-size:1rem">Saved drafts on this device</strong>
+      <button type="button" class="secondary" id="new-prep" style="min-height:36px;padding:.3rem .7rem">New draft</button>
+    </div>
+    <div id="prep-drafts" class="summary-actions" style="margin-bottom:.5rem"></div>
+    <ul id="prep-status" class="note" style="display:flex;flex-wrap:wrap;gap:.35rem 1.2rem;margin:0;padding-left:1.1rem"></ul>
+  </section>
+
+  <div class="summary-workspace">
+    <div class="summary-main">
+      <div class="tab-bar" role="tablist" aria-label="Summary sections">
+        <button type="button" class="tab-btn" role="tab" data-step="patient" aria-selected="true">1. Patient &amp; Unit</button>
+        <button type="button" class="tab-btn" role="tab" data-step="clinical" aria-selected="false">2. Clinical &amp; Course</button>
+        <button type="button" class="tab-btn" role="tab" data-step="labs" aria-selected="false">3. Manual Labs</button>
+        <button type="button" class="tab-btn" role="tab" data-step="discharge" aria-selected="false">4. Meds &amp; Sign-off</button>
+      </div>
+      <div id="summary-fields"></div>
+    </div>
+
+    <aside class="summary-side" aria-label="Assistant tools">
+      <div class="tab-bar" role="tablist" aria-label="Assistant tools">
+        <button type="button" class="tab-btn" role="tab" data-tool="pdfs" aria-selected="true">Lab PDFs</button>
+        <button type="button" class="tab-btn" role="tab" data-tool="ai" aria-selected="false">AI Drafting</button>
+        <button type="button" class="tab-btn" role="tab" data-tool="writer" aria-selected="false">Notes Writer</button>
+      </div>
+
+      <section class="tab-panel" data-tool-panel="pdfs">
+        <h2>Lab report PDFs</h2>
+        <div class="summary-actions" style="margin-bottom:.6rem">
+          <label class="file-drop" style="flex:1;min-width:200px">
+            <span>Select hospital lab PDFs</span>
+            <span class="file-meta" id="pdf-file-meta">.pdf</span>
+            <input id="lab-pdfs" type="file" accept="application/pdf,.pdf" multiple>
+          </label>
+          <button type="button" id="import-labs">Review PDFs</button>
+        </div>
+        <div class="summary-actions">
+          <label>Panel <select id="lab-panel"><option>CBC</option><option>RFT</option><option>LFT</option></select></label>
+          <button type="button" class="secondary" id="add-lab-row" style="align-self:end">+ Manual dated row</button>
+        </div>
+        <p id="report-status" role="status" class="note"></p>
+        <div id="report-review"></div>
+        <h3>Confirmed lab rows</h3>
+        <div id="confirmed-labs"></div>
+      </section>
+
+      <section class="tab-panel" data-tool-panel="ai" id="ai-drafting" hidden>
+        <h2>AI drafting (Gemini)</h2>
+        <p class="note">AI only drafts. Names &amp; IDs are scrubbed on-device, unclear values stay blank, and nothing enters your summary without a tap.</p>
+        <p id="ai-status" role="status"></p>
+        <label style="margin-bottom:.7rem">Ward code <input id="ai-ward-code" type="password" autocomplete="off" placeholder="Enter shared ward code"></label>
+
+        <h3>Dictate (Kannada / Hindi / English)</h3>
+        <p class="note">Do not say the patient's name, UHID or phone number.</p>
+        <div class="summary-actions" style="margin-bottom:.45rem">
+          <button type="button" id="ai-record">Record dictation</button>
+          <button type="button" class="secondary" id="ai-dictation-sections">Draft sections</button>
+        </div>
+        <label style="margin-bottom:.8rem">Transcript (edit before drafting) <textarea id="ai-transcript" rows="3"></textarea></label>
+
+        <h3>Tidy rough notes</h3>
+        <label style="margin-bottom:.45rem">Rough notes <textarea id="ai-notes" rows="3" placeholder="Short notes from the chart"></textarea></label>
+        <button type="button" class="secondary" id="ai-cleanup" style="margin-bottom:.85rem">Draft sections from notes</button>
+
+        <h3>Read a photo (lab / drug chart)</h3>
+        <label style="margin-bottom:.45rem">Photo type <select id="ai-photo-kind"><option value="labs">Lab report</option><option value="drugs">Drug chart or order sheet</option></select></label>
+        <label class="file-drop" style="margin-bottom:.55rem">
+          <span>Take or choose photo</span>
+          <span class="file-meta" id="ai-photo-meta">JPG / PNG</span>
+          <input id="ai-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+        </label>
+        <label class="slider-label" style="margin-bottom:.5rem">
+          <span>Top header blackout (<strong id="ai-photo-blackout-value">15%</strong>)</span>
+          <input id="ai-photo-blackout" type="range" min="0" max="40" step="1" value="15">
+        </label>
+        <div id="ai-photo-preview"></div>
+        <label class="inline-check" style="margin:.45rem 0"><input id="ai-photo-checked" type="checkbox"> <span>No name, UHID or phone number is visible above.</span></label>
+        <button type="button" id="ai-read-photo">Read photo</button>
+        <div id="ai-results" style="margin-top:.7rem"></div>
+      </section>
+
+      <section class="tab-panel" data-tool-panel="writer" hidden>
+        <h2>Write draft from chart notes</h2>
+        <p class="note">Builds History, Course, and Advice strictly from facts you enter here plus admission date &amp; discharge condition.</p>
+        <div class="fields" style="margin-bottom:.65rem">
+          <label>Admission history notes<textarea name="writerAdmission" placeholder="Duration, progression, relevant history"></textarea></label>
+          <label>Procedure performed<input name="writerProcedure" type="text"></label>
+          <label>Procedure date<input name="writerProcedureDate" type="date"></label>
+          <label>Key hospital events<textarea name="writerEvents" placeholder="Operation, recovery, treatment changes"></textarea></label>
+          <label>Confirmed advice (one per line)<textarea name="writerAdvice" placeholder="One instruction per line"></textarea></label>
+        </div>
+        <button id="write-summary" type="button">Write draft</button>
+        <p id="write-status" role="status" class="note"></p>
+        <div id="write-results"></div>
+      </section>
+    </aside>
+  </div>
+
+  <input type="hidden" name="aiDrafted">
+
+  <div class="summary-toolbar">
+    <div id="print-fit" class="print-fit" role="status"></div>
+    <div class="summary-actions">
+      <button type="button" class="secondary" id="save-summary">Save draft</button>
+      <button type="button" class="secondary" id="precheck">Check before printing</button>
+      <button>Download Word draft</button>
+    </div>
+    <p id="summary-status" role="status" style="margin:.35rem 0 0"></p>
+  </div>
 </form>
+
+<div id="precheck-sheet" class="sheet-backdrop" hidden>
+  <div class="sheet-dialog" role="dialog" aria-modal="true" aria-labelledby="precheck-title">
+    <h2 id="precheck-title">Check before printing</h2>
+    <div id="precheck-results"></div>
+    <div class="summary-actions" style="margin-top:.8rem">
+      <button type="button" class="secondary" id="close-precheck">Close</button>
+    </div>
+  </div>
+</div>
+
 <footer class="disclaimer">
-<p><strong>Clinical &amp; AI Disclosure:</strong> Documentation aid only — not a medical device. All lab values, clinical narratives, and AI-drafted text must be verified against the patient file and signed by the treating SR/consultant before issue.</p>
-</footer></main></body></html>
+  <p><strong>Clinical &amp; AI Disclosure:</strong> Documentation aid only — not a medical device. All lab values, clinical narratives, and AI-drafted text must be verified against the patient file and signed by the treating SR/consultant before issue.</p>
+</footer>
+</main>
+</body>
+</html>

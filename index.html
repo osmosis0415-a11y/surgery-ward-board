@@ -12,78 +12,146 @@
 <script src="./device-lock.js"></script>
 <script defer src="./stages.js"></script>
 <script defer src="./discharge-flow.js"></script>
-<script defer src="./ward-today.js?v=4"></script>
-<header><h1>Surgery Ward Board</h1><p>Personal board - saved in this browser</p><a href="./team.html" style="color:white">Team board</a> <a href="./demo.html" style="color:white">Try the demo</a> <a href="./surgery-summary.html" style="color:white">Discharge summary</a></header>
+<script defer src="./ward-today.js?v=5"></script>
 <script defer src="./daily-orders.js?v=auto-date"></script>
+<header>
+  <h1>Surgery Ward Board</h1>
+  <p>Personal board — saved offline in this browser</p>
+  <nav class="header-nav">
+    <a href="./surgery-summary.html">Discharge summary</a>
+    <a href="./team.html">Team board</a>
+    <a href="./demo.html">Try demo</a>
+  </nav>
+</header>
 <main>
-<section aria-labelledby="orders-heading">
-<h2 id="orders-heading">Daily order-sheet photos</h2>
-<form id="orders-form">
-<label>Take a picture or select photos <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple required></label>
-<button>Save photos</button>
-</form>
-<details id="orders-history"><summary>Browse earlier photos</summary>
-<label>Photo date <input id="orders-date" type="date"></label></details>
-<p id="orders-status" role="status"></p>
-<p>Stored in this browser. Photos are deleted automatically after 3 days. Use fictional or de-identified sheets in the pilot.</p>
-<div id="orders-list"></div>
-</section>
-<section>
-<h2>Today</h2>
-<p id="morning"></p>
-<button id="today-unchecked" type="button">Unchecked UHIDs</button>
-<button id="preparation" type="button">Pre-op pending</button>
-<button id="dressing" type="button">Dressings to verify</button>
-<button id="print" type="button">Ready to print</button>
-<button id="file" type="button">Awaiting filing</button>
-<button id="discharges" type="button">Discharges today</button>
-<p id="discharge-median" class="note"></p>
-<div id="discharge-list" hidden></div>
-</section>
-<section>
-<h2>Ward list</h2>
-<button id="demo" class="secondary" type="button">Try fictional cases (opens the demo)</button>
-<label>Find UHID <input id="search" type="search"></label>
-<label><span><input id="unchecked" type="checkbox"> Show only unchecked UHIDs</span></label>
-<form id="patients"><label>UHIDs <textarea name="ids" placeholder="One UHID per line" required></textarea></label><button>Add to ward</button></form>
-<p id="progress" role="status"></p>
-<div id="ward"></div>
-</section>
-<section>
-<h2>Add a task</h2>
-<form id="task">
-<label>Patient <select name="patient" required></select></label>
-<label>Task <select name="kind" required></select></label>
-<label>Detail <input name="detail" placeholder="Report, dressing or document"></label>
-<label>Assigned to <input name="owner" placeholder="Anyone on shift"></label>
-<label>Due <input name="due" type="datetime-local"></label>
-<button>Add task</button>
-</form>
-</section>
-<section><h2>Pending and completed tasks</h2>
-<label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="discharge">Discharges in progress</option><option value="all">All</option></select></label>
-<label>Filter tasks by UHID <input id="task-patient" type="search"></label>
-<div id="items"></div>
-</section>
-<section id="device-settings" aria-labelledby="device-heading">
-<h2 id="device-heading">This device</h2>
-<p id="pin-state"></p>
-<form id="pin-form">
-<label>New 4-digit PIN <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>
-<label>Repeat PIN <input name="again" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>
-<button>Set PIN</button>
-<button type="button" class="secondary" id="remove-pin" hidden>Remove PIN</button>
-</form>
-<p>Leaving a shared phone? Clear this device deletes the ward list, tasks, all discharge drafts, order photos, the PIN and any team-board sign-in stored in this browser.</p>
-<div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.6rem">
-<button type="button" class="secondary" id="export-board">Export board backup (JSON)</button>
-<label>Restore backup <input id="import-board" type="file" accept="application/json,.json"></label>
-</div>
-<button type="button" class="danger" id="clear-device">Clear this device</button>
-<p id="device-status" role="status"></p>
-</section>
-<footer class="disclaimer">
-<p><strong>Clinical &amp; Privacy Notice:</strong> Surgery Ward Board is an administrative ward-workflow and documentation aid for hospital staff — not a medical device and not a substitute for clinical judgement or hospital records. Personal board data and photos remain in this browser unless you explicitly use Team Board or AI Drafting.</p>
-</footer>
+  <div class="tab-bar" role="tablist" aria-label="Ward board sections">
+    <button type="button" class="tab-btn" role="tab" data-tab="today" aria-selected="true">Today</button>
+    <button type="button" class="tab-btn" role="tab" data-tab="ward" aria-selected="false" id="tab-ward">Ward</button>
+    <button type="button" class="tab-btn" role="tab" data-tab="tasks" aria-selected="false" id="tab-tasks">Tasks</button>
+    <button type="button" class="tab-btn" role="tab" data-tab="photos" aria-selected="false">Order photos</button>
+    <button type="button" class="tab-btn" role="tab" data-tab="device" aria-selected="false">Device &amp; PIN</button>
+  </div>
+
+  <div class="tab-panel" data-panel="today">
+    <section id="empty-onboarding" class="onboarding-card" hidden>
+      <h2>Start your shift in 30 seconds</h2>
+      <ol class="onboarding-steps">
+        <li><strong>1. Add today's UHIDs</strong><br>Paste one UHID per line in the Ward tab.</li>
+        <li><strong>2. Log tasks in 2 taps</strong><br>Tap <code>+ Task</code> on any patient card for CBC, Dressing, PAE, Consent, or OT list.</li>
+        <li><strong>3. Export Word summary</strong><br>Open Discharge draft straight from any patient card when ready.</li>
+      </ol>
+      <div class="summary-actions">
+        <button type="button" id="onboarding-add">Add first UHIDs</button>
+        <button type="button" class="secondary" id="onboarding-demo">Open fictional demo</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Today's shift queues</h2>
+      <p id="morning" class="note"></p>
+      <div class="queue-grid">
+        <button id="today-unchecked" type="button">Unchecked UHIDs</button>
+        <button id="preparation" type="button">Pre-op pending</button>
+        <button id="dressing" type="button">Dressings to verify</button>
+        <button id="print" type="button">Ready to print</button>
+        <button id="file" type="button">Awaiting filing</button>
+        <button id="discharges" type="button">Discharges today</button>
+      </div>
+      <p id="discharge-median" class="note"></p>
+      <div id="discharge-list" hidden></div>
+    </section>
+  </div>
+
+  <div class="tab-panel" data-panel="ward" hidden>
+    <section>
+      <h2>Ward list</h2>
+      <div class="summary-actions" style="margin-bottom:.65rem">
+        <label style="flex:1;min-width:180px">Find UHID <input id="search" type="search" placeholder="Search active UHIDs"></label>
+        <label class="inline-check" style="align-self:end;min-height:42px"><input id="unchecked" type="checkbox"> Unchecked today only</label>
+        <button id="demo" class="secondary" type="button" style="align-self:end">Try fictional demo</button>
+      </div>
+      <form id="patients" style="margin-bottom:.75rem">
+        <label style="flex:1;min-width:220px">Add UHIDs <textarea name="ids" rows="2" placeholder="One UHID per line (e.g. U1024)" required></textarea></label>
+        <button>Add to ward</button>
+      </form>
+      <p id="progress" role="status" class="note"></p>
+      <div id="ward"></div>
+    </section>
+  </div>
+
+  <div class="tab-panel" data-panel="tasks" hidden>
+    <section>
+      <h2>Pending and completed tasks</h2>
+      <div class="summary-actions" style="margin-bottom:.7rem">
+        <label>Show <select id="filter"><option value="pending">Pending</option><option value="verify">Done, awaiting verification</option><option value="print">Ready to print</option><option value="file">Printed, awaiting filing</option><option value="preparation">Pre-op pending</option><option value="dressing">Dressings to verify</option><option value="discharge">Discharges in progress</option><option value="all">All</option></select></label>
+        <label style="flex:1;min-width:170px">Filter by UHID <input id="task-patient" type="search" placeholder="Optional UHID filter"></label>
+      </div>
+      <div id="items"></div>
+    </section>
+    <section>
+      <h2>Add a custom task</h2>
+      <form id="task">
+        <label>Patient <select name="patient" required></select></label>
+        <label>Task <select name="kind" required></select></label>
+        <label>Detail <input name="detail" placeholder="Report, dressing or document"></label>
+        <label>Assigned to <input name="owner" placeholder="Anyone on shift"></label>
+        <label>Due <input name="due" type="datetime-local"></label>
+        <button>Add task</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="tab-panel" data-panel="photos" hidden>
+    <section aria-labelledby="orders-heading">
+      <h2 id="orders-heading">Daily order-sheet photos</h2>
+      <form id="orders-form">
+        <label class="file-drop" style="flex:1;min-width:240px">
+          <span>Take or pick order-sheet photos</span>
+          <span class="file-meta" id="orders-file-meta">JPG / PNG / WebP</span>
+          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" multiple required>
+        </label>
+        <button>Save photos</button>
+      </form>
+      <details id="orders-history" style="margin-top:.6rem"><summary>Browse earlier photos</summary>
+        <label style="margin-top:.4rem">Photo date <input id="orders-date" type="date"></label>
+      </details>
+      <p id="orders-status" role="status"></p>
+      <p class="note">Stored privately in this browser (never added to phone gallery). Deleted automatically after 3 days.</p>
+      <div id="orders-list"></div>
+    </section>
+  </div>
+
+  <div class="tab-panel" data-panel="device" hidden>
+    <section id="device-settings" aria-labelledby="device-heading">
+      <h2 id="device-heading">This device &amp; privacy</h2>
+      <p id="pin-state"></p>
+      <form id="pin-form">
+        <label>New 4-digit PIN <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>
+        <label>Repeat PIN <input name="again" type="password" inputmode="numeric" autocomplete="new-password" pattern="\d{4}" maxlength="4" required></label>
+        <button>Set PIN</button>
+        <button type="button" class="secondary" id="remove-pin" hidden>Remove PIN</button>
+      </form>
+      <h3 style="margin-top:1rem">Backup &amp; restore</h3>
+      <p class="note">Export your ward list and tasks as JSON before switching or wiping a phone (excludes photos and PIN).</p>
+      <div class="summary-actions" style="margin-bottom:.85rem">
+        <button type="button" class="secondary" id="export-board">Export board backup (JSON)</button>
+        <label class="file-drop">
+          <span>Restore backup JSON</span>
+          <span class="file-meta">.json</span>
+          <input id="import-board" type="file" accept="application/json,.json">
+        </label>
+      </div>
+      <h3>Shared phone wipe</h3>
+      <p class="note">Clear this device deletes the ward list, tasks, all discharge drafts, order photos, PIN, theme, ward code and any team sign-in stored in this browser.</p>
+      <button type="button" class="danger" id="clear-device">Clear this device</button>
+      <p id="device-status" role="status"></p>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <footer class="disclaimer">
+    <p><strong>Clinical &amp; Privacy Notice:</strong> Surgery Ward Board is an administrative ward-workflow and documentation aid for hospital staff — not a medical device and not a substitute for clinical judgement or hospital records. Personal board data and photos remain in this browser unless you explicitly use Team Board or AI Drafting.</p>
+  </footer>
 </main>
 </html>
